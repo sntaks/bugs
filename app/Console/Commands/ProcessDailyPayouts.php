@@ -23,7 +23,7 @@ class ProcessDailyPayouts extends Command
 
     protected $description = 'Hourly payout processing — credits testers for games played and manages daily target resets';
 
-    private const GAME_RATES = [
+    public const GAME_RATES = [
         '2_players' => 1.50,
         '3_players' => 2.00,
         '4_players' => 2.50,
@@ -35,11 +35,11 @@ class ProcessDailyPayouts extends Command
         '4_players' => 23,
     ];
 
-    private const TOURNAMENT_RATE = 2.00;
+    public const TOURNAMENT_RATE = 2.00;
 
     private const TOURNAMENT_TARGET = 3;
 
-    private const JACKPOT_RATE = 2.00;
+    public const JACKPOT_RATE = 2.00;
 
     private const JACKPOT_TARGET = 3;
 

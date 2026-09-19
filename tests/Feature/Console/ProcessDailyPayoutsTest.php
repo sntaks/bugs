@@ -43,8 +43,8 @@ test('disabling a game type earnings toggle pays other game types but not the di
 
     $wallet = $tester->wallet->fresh();
 
-    // 5 games at 2.50 excluded, 2 games at 3.50 included.
-    expect((float) $wallet->daily_earned)->toBe(7.00)
+    // 5 games at 1.50 excluded, 2 games at 2.00 included.
+    expect((float) $wallet->daily_earned)->toBe(4.00)
         ->and($wallet->daily_games_played)->toBe(7);
 });
 
