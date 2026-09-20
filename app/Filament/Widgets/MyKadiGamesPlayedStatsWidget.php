@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Log;
 
 class MyKadiGamesPlayedStatsWidget extends BaseWidget
 {
-    protected ?string $pollingInterval = null;
+    protected ?string $pollingInterval = '300s';
 
     protected int|string|array $columnSpan = 'full';
 
@@ -29,12 +29,13 @@ class MyKadiGamesPlayedStatsWidget extends BaseWidget
     protected function getStats(): array
     {
         $apiError = false;
+        $today = now()->timezone('Africa/Nairobi')->toDateString();
 
         try {
             $linkedId = auth()->user()?->linked_id;
             $data = Cache::remember('gms_player_games_stats', 120,
-                function () use ($linkedId) {
-                    return KadiApi::getPlayerStats($linkedId, today()->toDateString());
+                function () use ($linkedId, $today) {
+                    return KadiApi::getPlayerStats($linkedId, $today);
                 }
             );
         } catch (\Throwable $e) {
