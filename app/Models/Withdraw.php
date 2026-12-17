@@ -35,6 +35,12 @@ class Withdraw extends Model
         'approved_by',
         'approved_at',
         'rejection_reason',
+        'originator_conversation_id',
+        'sent_at',
+        'status_query_conversation_id',
+        'status_checked_at',
+        'status_check_count',
+        'flagged_at',
     ];
 
     protected $casts = [
@@ -42,6 +48,9 @@ class Withdraw extends Model
         'balance' => 'decimal:2',
         'status' => TransactionStatus::class,
         'approved_at' => 'datetime',
+        'sent_at' => 'datetime',
+        'status_checked_at' => 'datetime',
+        'flagged_at' => 'datetime',
     ];
 
     public function wallet(): BelongsTo
@@ -102,7 +111,7 @@ class Withdraw extends Model
     public function markProcessing(): bool
     {
         return $this->transitionLocked([TransactionStatus::PENDING], function (self $withdraw): void {
-            $withdraw->update(['status' => TransactionStatus::PROCESSING]);
+            $withdraw->update(['status' => TransactionStatus::PROCESSING, 'sent_at' => now()]);
         });
     }
 

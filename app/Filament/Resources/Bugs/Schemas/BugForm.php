@@ -219,14 +219,7 @@ class BugForm
                     ->columnSpanFull()
                     ->compact(),
                 Section::make('Upload Attachment')->schema([
-                    SpatieMediaLibraryFileUpload::make('bug_attachment')
-                        ->multiple()
-                        ->disk('public')
-                        ->collection('attachments')
-                        ->preserveFilenames()
-                        ->maxSize(102400)
-                        ->acceptedFileTypes(['image/*', 'video/mp4', 'video/mov', 'video/avi', 'video/wmv'])
-                        ->helperText('File size cannot exceed 100MB. Only images (JPEG, PNG, GIF) and videos (MP4, MOV, AVI, WMV) are allowed. Videos can be large, please compress if possible.')
+                    BugAttachmentUpload::make()
                         ->afterStateHydrated(fn (SpatieMediaLibraryFileUpload $component) => $component->state([]))
                         ->columnSpanFull(),
                 ])->columnSpanFull(),
@@ -308,6 +301,22 @@ class BugForm
                         ->required()
                         ->visible(fn (?Bug $record) => $record !== null && auth()->user()->isSuperAdmin()),
                 ]),
+                Section::make('Estimated Reward')->schema([
+                    TextEntry::make('reward_estimate')
+                        ->hiddenLabel()
+                        ->state(function (Get $get): string {
+                            $category = Category::query()->find($get('category_id'));
+                            $severity = Severity::query()->find($get('severity_id'));
+
+                            if (! $category || ! $severity) {
+                                return 'Choose a category and severity to see an estimate.';
+                            }
+
+                            $estimate = $category->suggestedReward($severity);
+
+                            return 'About KES '.number_format($estimate, 2).' (range KES '.number_format((float) $category->base_min_amount, 2).' to '.number_format((float) $category->base_max_amount, 2).'). An admin confirms the category, severity and final reward when accepting your bug.';
+                        }),
+                ])->visible(fn (): bool => ! auth()->user()->isAdmin()),
                 Section::make('Bug Amounts')->schema([
                     TextInput::make('base_amount')
                         ->label('Base Amount')
@@ -315,7 +324,7 @@ class BugForm
                         ->prefixIconColor('primary')
                         ->prefix('Ksh.')
                         ->disabled()
-                        ->dehydrated()
+                        ->dehydrated(fn (?Bug $record): bool => $record?->reward_confirmed_at === null)
                         ->numeric()
                         ->default(0.0),
                     TextInput::make('final_amount')
@@ -324,7 +333,7 @@ class BugForm
                         ->prefixIconColor('primary')
                         ->prefix('Ksh.')
                         ->disabled()
-                        ->dehydrated()
+                        ->dehydrated(fn (?Bug $record): bool => $record?->reward_confirmed_at === null)
                         ->numeric()
                         ->default(0.0),
                 ])->visible(fn () => auth()->user()->isSuperAdmin()),

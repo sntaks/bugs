@@ -25,3 +25,8 @@ Schedule::command('mpesa:fetch-balances')
     ->timezone('Africa/Nairobi')
     ->withoutOverlapping()
     ->onFailure(fn () => Log::channel('mpesa')->error('M-Pesa balance fetch job failed'));
+
+Schedule::command('withdrawals:check-stuck')
+    ->everyTenMinutes()
+    ->withoutOverlapping()
+    ->onFailure(fn () => Log::channel('mpesa')->error('Stuck withdrawal check failed'));

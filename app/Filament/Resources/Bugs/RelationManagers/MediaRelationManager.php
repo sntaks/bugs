@@ -2,12 +2,12 @@
 
 namespace App\Filament\Resources\Bugs\RelationManagers;
 
+use App\Filament\Resources\Bugs\Schemas\BugAttachmentUpload;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -21,16 +21,9 @@ class MediaRelationManager extends RelationManager
     {
         return $schema
             ->components([
-                SpatieMediaLibraryFileUpload::make('bug_attachment')
-                    ->multiple()
-                    ->disk('public')
-                    ->collection('attachments')
-                    ->preserveFilenames()
+                BugAttachmentUpload::make()
                     ->downloadable()
                     ->openable()
-                    ->maxSize(102400)
-                    ->acceptedFileTypes(['image/*', 'video/mp4', 'video/mov', 'video/avi', 'video/wmv'])
-                    ->helperText('File size cannot exceed 100MB. Only images (JPEG, PNG, GIF) and videos (MP4, MOV, AVI, WMV) are allowed. Videos can be large, please compress if possible.')
                     ->columnSpanFull(),
             ]);
     }
@@ -66,7 +59,7 @@ class MediaRelationManager extends RelationManager
             ->recordActions([
                 ViewAction::make()
                     ->icon('hugeicons-file-view')->iconButton()->color('blue')
-                    ->url(fn ($record) => $record->getUrl())
+                    ->url(fn ($record) => $record->getTemporaryUrl(now()->addMinutes(30)))
                     ->openUrlInNewTab()
                     ->tooltip('View'),
                 DeleteAction::make()->icon('hugeicons-delete-04')->iconButton()->color('red')->tooltip('Delete'),

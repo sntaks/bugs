@@ -31,4 +31,12 @@ class Category extends Model
     {
         return $this->hasMany(Bug::class);
     }
+
+    /**
+     * The reward this category suggests for a severity: base × (1 + multiplier), capped at the category maximum.
+     */
+    public function suggestedReward(Severity $severity): float
+    {
+        return min((float) $this->base_max_amount, (float) $this->base_min_amount * (1 + (float) $severity->multiplier));
+    }
 }

@@ -28,6 +28,8 @@ return Application::configure(basePath: dirname(__DIR__))
             '/b2c/balance/timeout/*',
             '/c2b/balance/result/*',
             '/c2b/balance/timeout/*',
+            '/b2c/status/result/*',
+            '/b2c/status/timeout/*',
         ]);
 
         $middleware->alias([

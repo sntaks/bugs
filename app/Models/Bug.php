@@ -39,6 +39,7 @@ class Bug extends Model implements Commentable, HasMedia
             'base_amount' => 'decimal:2',
             'final_amount' => 'decimal:2',
             'is_paid' => 'boolean',
+            'reward_confirmed_at' => 'datetime',
         ];
     }
 
@@ -95,6 +96,21 @@ class Bug extends Model implements Commentable, HasMedia
         return $this->morphMany(AuditLog::class, 'auditable');
     }
 
+    /** Attachments live on the private disk and are only served through temporary signed links. */
+    public const ATTACHMENT_DISK = 'local';
+
+    public const ATTACHMENT_MAX_FILES = 5;
+
+    public const ATTACHMENT_MAX_SIZE_KB = 20480;
+
+    /**
+     * @var list<string>
+     */
+    public const ATTACHMENT_TYPES = [
+        'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+        'video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/x-ms-wmv',
+    ];
+
     /**
      * Statuses in which a bug has been accepted and its reward may be paid.
      *
@@ -104,7 +120,9 @@ class Bug extends Model implements Commentable, HasMedia
 
     public function isPayable(): bool
     {
-        return ! $this->is_paid && in_array($this->status, self::PAYABLE_STATUSES, true);
+        return ! $this->is_paid
+            && $this->reward_confirmed_at !== null
+            && in_array($this->status, self::PAYABLE_STATUSES, true);
     }
 
     /**
@@ -118,7 +136,7 @@ class Bug extends Model implements Commentable, HasMedia
             $bug = self::query()->lockForUpdate()->findOrFail($this->id);
 
             if (! $bug->isPayable()) {
-                throw new BugPaymentException("Bug #{$bug->bug_no} is already paid or not accepted yet.");
+                throw new BugPaymentException("Bug #{$bug->bug_no} is already paid, or has not been accepted with a confirmed reward yet.");
             }
 
             $wallet = Wallet::query()->where('user_id', $bug->reporter_id)->lockForUpdate()->first();
@@ -149,6 +167,14 @@ class Bug extends Model implements Commentable, HasMedia
         });
     }
 
+    /**
+     * The reward the category and severity suggest, kept within the category's range.
+     */
+    public function suggestedReward(): float
+    {
+        return $this->category->suggestedReward($this->severity);
+    }
+
     public function getBaseAmount(): float
     {
         $category = $this->category;
@@ -167,10 +193,8 @@ class Bug extends Model implements Commentable, HasMedia
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('attachments')
-            ->useDisk('public')
-            ->acceptsFile(fn ($file) => in_array($file->mimeType, [
-                'image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'video/mp4', 'video/mov', 'video/avi', 'video/wmv',
-            ]));
+            ->useDisk(self::ATTACHMENT_DISK)
+            ->acceptsMimeTypes(self::ATTACHMENT_TYPES);
     }
 
     public function getComments(?int $limit = null): Collection

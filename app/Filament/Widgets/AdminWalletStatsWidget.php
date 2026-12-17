@@ -34,18 +34,19 @@ class AdminWalletStatsWidget extends BaseWidget
         $totalWallets = Wallet::count();
 
         $completedPayouts = Transaction::where('type', TransactionType::PAYOUT)
-            ->where('status', TransactionStatus::COMPLETED)
-            ->sum('amount');
+            ->where('status', TransactionStatus::COMPLETED);
 
-        $pendingPayouts = Transaction::where('type', TransactionType::PAYOUT)
-            ->where('status', TransactionStatus::PENDING)
-            ->count();
+        $gamePayouts = (float) (clone $completedPayouts)->whereNull('bug_id')->sum('amount');
+        $bugRewards = (float) (clone $completedPayouts)->whereNotNull('bug_id')->sum('amount');
 
         $completedWithdrawals = Withdraw::where('status', TransactionStatus::COMPLETED)
             ->sum('amount');
 
-        $pendingWithdrawals = Withdraw::where('status', TransactionStatus::PENDING)
-            ->count();
+        $pendingWithdrawals = Withdraw::whereIn('status', [
+            TransactionStatus::PENDING_APPROVAL,
+            TransactionStatus::PENDING,
+            TransactionStatus::PROCESSING,
+        ])->count();
 
         $totalTransactions = Transaction::count();
 
@@ -64,19 +65,19 @@ class AdminWalletStatsWidget extends BaseWidget
                 ->color('success'),
 
             Stat::make('Pending Balance', number_format($totalPending, 2))
-                ->description('7-day holding period')
+                ->description('Reserved by withdrawal requests awaiting approval')
                 ->descriptionIcon('heroicon-m-clock')
                 ->color('warning'),
 
-            Stat::make('Total Payouts Issued', number_format((float) $completedPayouts, 2))
-                ->description('Completed bug reward payouts')
+            Stat::make('Game Payouts', number_format($gamePayouts, 2))
+                ->description('Credited for Kadi games played')
                 ->descriptionIcon('heroicon-m-arrow-trending-up')
                 ->color('success'),
 
-            Stat::make('Pending Payouts', number_format($pendingPayouts))
-                ->description('Awaiting 7-day hold')
-                ->descriptionIcon('heroicon-m-clock')
-                ->color('warning'),
+            Stat::make('Bug Rewards', number_format($bugRewards, 2))
+                ->description('Credited for paid bugs')
+                ->descriptionIcon('heroicon-m-arrow-trending-up')
+                ->color('success'),
 
             Stat::make('Total Withdrawals', number_format((float) $completedWithdrawals, 2))
                 ->description('Completed tester withdrawals')
@@ -84,7 +85,7 @@ class AdminWalletStatsWidget extends BaseWidget
                 ->color('info'),
 
             Stat::make('Pending Withdrawals', number_format($pendingWithdrawals))
-                ->description('Withdrawal requests in queue')
+                ->description('Awaiting approval or M-Pesa')
                 ->descriptionIcon('heroicon-m-clock')
                 ->color('warning'),
 

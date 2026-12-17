@@ -96,7 +96,7 @@ class WalletService
             ->sum('amount');
 
         $pendingWithdrawals = $wallet->withdraws()
-            ->where('status', TransactionStatus::PENDING)
+            ->whereIn('status', [TransactionStatus::PENDING, TransactionStatus::PROCESSING])
             ->count();
 
         $pendingApprovalWithdrawals = $wallet->withdraws()

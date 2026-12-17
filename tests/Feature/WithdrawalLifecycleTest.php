@@ -6,6 +6,7 @@ use App\Exceptions\MpesaApiException;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Withdraw;
+use App\Notifications\StuckWithdrawalsNotification;
 use App\Services\MpesaService;
 use App\Services\WalletService;
 use Illuminate\Support\Facades\Http;
@@ -222,4 +223,115 @@ test('rejected requests do not count toward the daily withdrawal limit', functio
     $wallet->update(['daily_withdrawal_limit' => 300]);
 
     expect(app(WalletService::class)->canWithdraw($wallet, 150)['can_withdraw'])->toBeTrue();
+});
+
+function sentWithdrawal(int $minutesAgo, ?string $originatorId = 'OC_1'): Withdraw
+{
+    $withdraw = approvedWithdrawal();
+    $withdraw->markProcessing();
+    $withdraw->update([
+        'conversation_id' => $originatorId ? 'AG_'.$originatorId : null,
+        'originator_conversation_id' => $originatorId,
+        'sent_at' => now()->subMinutes($minutesAgo),
+    ]);
+
+    return $withdraw->fresh();
+}
+
+function statusResult(string $queryConversationId, string $transactionStatus, string $receipt = 'QK9'): array
+{
+    return ['Result' => [
+        'ResultCode' => 0,
+        'ResultDesc' => 'The service request is processed successfully.',
+        'ConversationID' => $queryConversationId,
+        'ResultParameters' => ['ResultParameter' => [
+            ['Key' => 'ReceiptNo', 'Value' => $receipt],
+            ['Key' => 'TransactionStatus', 'Value' => $transactionStatus],
+        ]],
+    ]];
+}
+
+test('a withdrawal processing for over 30 minutes is checked with m-pesa by its originator id', function () {
+    $withdraw = sentWithdrawal(31);
+
+    mock(MpesaService::class)->shouldReceive('b2cTransactionStatus')->once()
+        ->withArgs(fn (array $params): bool => $params['OriginalConversationID'] === 'OC_1')
+        ->andReturn(['ResponseCode' => '0', 'ConversationID' => 'AG_STATUS_1']);
+
+    $this->artisan('withdrawals:check-stuck')->assertSuccessful();
+
+    $withdraw->refresh();
+    expect($withdraw->status_query_conversation_id)->toBe('AG_STATUS_1')
+        ->and($withdraw->status_check_count)->toBe(1)
+        ->and($withdraw->status)->toBe(TransactionStatus::PROCESSING);
+});
+
+test('recent withdrawals and ones checked within the last 30 minutes are not queried again', function () {
+    sentWithdrawal(10, 'OC_RECENT');
+    sentWithdrawal(90, 'OC_CHECKED')->update(['status_checked_at' => now()->subMinutes(5), 'status_check_count' => 1]);
+
+    mock(MpesaService::class)->shouldNotReceive('b2cTransactionStatus');
+
+    $this->artisan('withdrawals:check-stuck')->assertSuccessful();
+});
+
+test('a stuck withdrawal without an m-pesa reference, or after three checks, is flagged to admins once and never refunded', function () {
+    Notification::fake();
+    $admin = User::factory()->create(['status' => 'active']);
+    $admin->assignRole('Super Admin');
+    $noReference = sentWithdrawal(45, null);
+    $exhausted = sentWithdrawal(200, 'OC_2');
+    $exhausted->update(['status_check_count' => 3, 'status_checked_at' => now()->subHour()]);
+
+    mock(MpesaService::class)->shouldNotReceive('b2cTransactionStatus');
+
+    $this->artisan('withdrawals:check-stuck')->assertSuccessful();
+    $this->artisan('withdrawals:check-stuck')->assertSuccessful();
+
+    Notification::assertSentToTimes($admin, StuckWithdrawalsNotification::class, 1);
+    Notification::assertSentTo($admin, StuckWithdrawalsNotification::class, fn ($n) => collect($n->withdrawals)->pluck('id')->sort()->values()->all() === collect([$noReference->id, $exhausted->id])->sort()->values()->all());
+    expect($noReference->fresh()->status)->toBe(TransactionStatus::PROCESSING)
+        ->and($noReference->fresh()->flagged_at)->not->toBeNull()
+        ->and(walletAmounts($noReference))->toBe([300.0, 300.0, 0.0]);
+});
+
+test('an m-pesa status of completed completes the withdrawal with its receipt', function () {
+    $withdraw = sentWithdrawal(40);
+    $withdraw->update(['status_query_conversation_id' => 'AG_STATUS_2']);
+
+    $this->postJson('/b2c/status/result/cb-secret', statusResult('AG_STATUS_2', 'Completed', 'QKX1'))->assertOk();
+
+    $withdraw->refresh();
+    expect($withdraw->status)->toBe(TransactionStatus::COMPLETED)
+        ->and($withdraw->transaction_ref)->toBe('QKX1')
+        ->and(walletAmounts($withdraw))->toBe([300.0, 300.0, 0.0]);
+});
+
+test('an m-pesa status of failed refunds the withdrawal once', function () {
+    Notification::fake();
+    $withdraw = sentWithdrawal(40);
+    $withdraw->update(['status_query_conversation_id' => 'AG_STATUS_3']);
+
+    $this->postJson('/b2c/status/result/cb-secret', statusResult('AG_STATUS_3', 'Failed'))->assertOk();
+    $this->postJson('/b2c/status/result/cb-secret', statusResult('AG_STATUS_3', 'Failed'))->assertOk();
+
+    expect($withdraw->fresh()->status)->toBe(TransactionStatus::FAILED)
+        ->and(walletAmounts($withdraw))->toBe([500.0, 500.0, 0.0]);
+});
+
+test('any other m-pesa status leaves the withdrawal processing for an admin', function (array $payload) {
+    $withdraw = sentWithdrawal(40);
+    $withdraw->update(['status_query_conversation_id' => 'AG_STATUS_4']);
+
+    $this->postJson('/b2c/status/result/cb-secret', $payload)->assertOk();
+
+    expect($withdraw->fresh()->status)->toBe(TransactionStatus::PROCESSING)
+        ->and(walletAmounts($withdraw))->toBe([300.0, 300.0, 0.0]);
+})->with([
+    'unknown status' => [statusResult('AG_STATUS_4', 'Pending')],
+    'error result' => [['Result' => ['ResultCode' => 2001, 'ResultDesc' => 'The initiator information is invalid.', 'ConversationID' => 'AG_STATUS_4']]],
+]);
+
+test('a status callback without the secret token is not found', function () {
+    $this->postJson('/b2c/status/result/wrong', statusResult('AG_X', 'Failed'))->assertNotFound();
 });

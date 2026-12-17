@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Transactions\Tables;
 use App\Enums\TransactionStatus;
 use App\Enums\TransactionType;
 use App\Filament\Actions\ApproveWithdrawalAction;
+use App\Filament\Actions\ResolveStuckWithdrawalAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -102,6 +103,7 @@ class TransactionsTable
             ])
             ->recordActions([
                 ApproveWithdrawalAction::make('approve_withdrawal'),
+                ResolveStuckWithdrawalAction::make(),
                 ViewAction::make()->iconButton()->icon('hugeicons-file-view')->color('primary')->tooltip('View Transaction Details'),
                 EditAction::make()
                     ->iconButton()

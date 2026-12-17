@@ -89,7 +89,10 @@ class ProcessPendingWithdrawals extends Command
             return $this->failWithRefund($withdraw, $detail, $withdraw->response_message ?? 'M-Pesa rejected the request.');
         }
 
-        $withdraw->update(['conversation_id' => $response['ConversationID']]);
+        $withdraw->update([
+            'conversation_id' => $response['ConversationID'],
+            'originator_conversation_id' => $response['OriginatorConversationID'] ?? null,
+        ]);
         Log::channel('mpesa')->info("B2C submitted for withdrawal {$withdraw->id}. ConversationID: {$withdraw->conversation_id}");
 
         return $detail + ['status' => 'submitted', 'conversation_id' => $withdraw->conversation_id];

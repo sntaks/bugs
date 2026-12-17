@@ -39,6 +39,13 @@ class MyWalletStatsWidget extends BaseWidget
         $stats = $walletService->getStats($wallet);
         $snapshot = $stats['daily_stats_snapshot'];
         $targets = config('payouts.targets');
+        $targetsHit = count(array_filter([
+            $stats['daily_2p_games_target_reached'],
+            $stats['daily_3p_games_target_reached'],
+            $stats['daily_4p_games_target_reached'],
+            $stats['daily_tournament_target_reached'],
+            $stats['daily_jackpot_target_reached'],
+        ]));
 
         $budgetNotice = app(PayoutBudgetService::class)->current()->isExhausted()
             ? [Stat::make('Earnings Paused', 'Budget reached')
@@ -85,10 +92,10 @@ class MyWalletStatsWidget extends BaseWidget
                 'heroicon-m-currency-dollar'
             ),
 
-            Stat::make('Withdrawal Status', $stats['daily_target_reached'] ? 'Unlocked' : 'Locked')
-                ->description($stats['daily_target_reached'] ? 'You can withdraw now' : 'Reach any target to unlock')
-                ->descriptionIcon($stats['daily_target_reached'] ? 'heroicon-m-check-circle' : 'heroicon-m-lock-closed')
-                ->color($stats['daily_target_reached'] ? 'success' : 'warning'),
+            Stat::make('Targets Hit Today', "{$targetsHit} / 5")
+                ->description('Kadi daily targets reached')
+                ->descriptionIcon('heroicon-m-flag')
+                ->color($targetsHit > 0 ? 'success' : 'gray'),
 
             Stat::make('Available Balance', number_format($stats['available_balance'], 2))
                 ->description('Ready to withdraw')

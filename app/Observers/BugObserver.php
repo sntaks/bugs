@@ -90,7 +90,7 @@ class BugObserver
             $newEntries[] = 'Bug awarded and marked as paid by '.$actor.' on '.$timestamp;
         }
 
-        if ($recalculateAmounts) {
+        if ($recalculateAmounts && $bug->reward_confirmed_at === null) {
             $bug->load(['category', 'severity']);
             $bug->base_amount = $bug->getBaseAmount();
             $bug->final_amount = $bug->getFinalAmount();

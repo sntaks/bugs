@@ -107,8 +107,8 @@ return [
      * *************************************************************************************************************
      */
     'transaction_status_b2c' => [
-        'result_url' => '',
-        'timeout_url' => '',
+        'result_url' => env('MPESA_B2C_STATUS_RESULT_URL'),
+        'timeout_url' => env('MPESA_B2C_STATUS_TIMEOUT_URL'),
     ],
 
     /*

@@ -56,6 +56,7 @@ function acceptedBug(User $reporter, BugStatus $status = BugStatus::FIXED): Bug
         'status' => $status,
         'is_paid' => false,
         'duplicate_of_id' => null,
+        'reward_confirmed_at' => now(),
     ]);
 }
 
@@ -157,6 +158,15 @@ test('a bug that is not accepted cannot be paid', function (BugStatus $status) {
 
     expect(fn () => $bug->markPaid(app(PayoutBudgetService::class)))->toThrow(BugPaymentException::class);
 })->with([BugStatus::SUBMITTED, BugStatus::REJECTED, BugStatus::DUPLICATE, BugStatus::UNDER_REVIEW]);
+
+test('a fixed bug whose reward no admin confirmed cannot be paid', function () {
+    Notification::fake();
+    $bug = acceptedBug(budgetTester());
+    $bug->update(['reward_confirmed_at' => null]);
+
+    expect(fn () => $bug->markPaid(app(PayoutBudgetService::class)))->toThrow(BugPaymentException::class);
+    expect($bug->fresh()->is_paid)->toBeFalse();
+});
 
 test('a bug reward is not paid partially when the budget cannot cover it', function () {
     Notification::fake();
