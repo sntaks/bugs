@@ -20,12 +20,15 @@ class UserFactory extends Factory
     protected static ?string $password;
 
     /**
-     * Create a new factory instance.
+     * Add the Kenyan provider to the factory's Faker instance. Done here rather than in a constructor,
+     * which would drop the states and overrides Laravel passes when it clones the factory.
      */
-    public function __construct()
+    protected function withFaker()
     {
-        parent::__construct();
-        $this->faker->addProvider(new KenyaProvider($this->faker));
+        $faker = parent::withFaker();
+        $faker->addProvider(new KenyaProvider($faker));
+
+        return $faker;
     }
 
     /**

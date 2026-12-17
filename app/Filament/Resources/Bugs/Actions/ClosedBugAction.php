@@ -26,7 +26,7 @@ class ClosedBugAction extends Action
             ->modalHeading('Mark Bug as Closed')
             ->modalDescription('Are you sure you want to mark this bug as closed? This will move it to pending confirmation.')
             ->modalSubmitActionLabel('Yes, Mark as Closed')
-            ->visible(fn (?Bug $bug) => $bug && ! $bug->is_paid && in_array($bug->status, [BugStatus::UNDER_REVIEW, BugStatus::SUBMITTED, BugStatus::REJECTED, BugStatus::FIXED, BugStatus::DUPLICATE]))
+            ->visible(fn (?Bug $bug) => $bug && auth()->user()?->isAdmin() && ! $bug->is_paid && in_array($bug->status, [BugStatus::UNDER_REVIEW, BugStatus::SUBMITTED, BugStatus::REJECTED, BugStatus::FIXED, BugStatus::DUPLICATE]))
             ->action(function (Bug $bug) {
                 $bug->update([
                     'status' => BugStatus::CLOSED,

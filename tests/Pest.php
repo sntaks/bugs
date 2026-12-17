@@ -1,5 +1,8 @@
 <?php
 
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /*
@@ -14,8 +17,11 @@ use Tests\TestCase;
 */
 
 pest()->extend(TestCase::class)
-    ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
-    ->beforeEach(fn () => $this->seed(Database\Seeders\RoleSeeder::class))
+    ->use(RefreshDatabase::class)
+    ->beforeEach(function () {
+        Http::preventStrayRequests();
+        $this->seed(RoleSeeder::class);
+    })
     ->in('Feature');
 
 /*

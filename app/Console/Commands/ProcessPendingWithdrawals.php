@@ -10,7 +10,6 @@ use App\Notifications\WithdrawalsSummaryNotification;
 use App\Services\AdminNotificationRouter;
 use App\Services\MpesaService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class ProcessPendingWithdrawals extends Command
@@ -19,127 +18,95 @@ class ProcessPendingWithdrawals extends Command
 
     protected $description = 'Process one pending withdrawal per minute via M-Pesa B2C';
 
-    public function __construct(
-        private readonly MpesaService $mpesa,
-    ) {
-        parent::__construct();
+    public function handle(MpesaService $mpesa): int
+    {
+        $withdraw = Withdraw::query()
+            ->where('status', TransactionStatus::PENDING)
+            ->where('amount', '>=', 10)
+            ->whereNotNull('phone')
+            ->whereNotNull('wallet_id')
+            ->whereNotNull('transaction_id')
+            ->whereNull('conversation_id')
+            ->orderBy('created_at')
+            ->first();
+
+        if (! $withdraw || ! $withdraw->markProcessing()) {
+            $this->info('No pending withdrawals to process.');
+
+            return self::SUCCESS;
+        }
+
+        $this->info("Processing withdrawal ID {$withdraw->id} — KES {$withdraw->amount} to {$withdraw->phone}.");
+
+        $detail = $this->send($withdraw, $mpesa);
+
+        AdminNotificationRouter::notifyAdmins(new WithdrawalsSummaryNotification(
+            processedCount: 1,
+            successCount: $detail['status'] === 'submitted' ? 1 : 0,
+            failedCount: $detail['status'] === 'failed' ? 1 : 0,
+            totalAmount: (float) $withdraw->amount,
+            details: [$detail],
+        ));
+
+        return self::SUCCESS;
     }
 
     /**
-     * @throws \Throwable
+     * Send one claimed withdrawal to M-Pesa. The request runs outside any database transaction;
+     * every outcome other than an accepted request fails the withdrawal and refunds the wallet.
+     *
+     * @return array{user: ?string, phone: string, amount: mixed, status: string, conversation_id?: ?string, reason?: string}
      */
-    public function handle(): int
+    private function send(Withdraw $withdraw, MpesaService $mpesa): array
     {
-        $processedCount = 0;
-        $successCount = 0;
-        $failedCount = 0;
-        $totalAmount = 0;
-        $details = [];
+        $detail = [
+            'user' => $withdraw->wallet->user?->name,
+            'phone' => $withdraw->phone,
+            'amount' => $withdraw->amount,
+        ];
 
-        DB::transaction(function () use (&$processedCount, &$successCount, &$failedCount, &$totalAmount, &$details) {
-            /** @var Withdraw|null $withdraw */
-            $withdraw = Withdraw::query()
-                ->where('status', TransactionStatus::PENDING)
-                ->where('amount', '>=', 10)
-                ->whereNotNull('phone')
-                ->whereNotNull('wallet_id')
-                ->whereNotNull('transaction_id')
-                ->whereNull('conversation_id')
-                ->orderBy('created_at')
-                ->lockForUpdate()
-                ->first();
+        if (floor((float) $withdraw->amount) !== (float) $withdraw->amount) {
+            return $this->failWithRefund($withdraw, $detail, 'M-Pesa B2C only sends whole shillings.');
+        }
 
-            if (! $withdraw) {
-                $this->info('No pending withdrawals to process.');
-
-                return;
-            }
-
-            $this->info("Processing withdrawal ID {$withdraw->id} — KES {$withdraw->amount} to {$withdraw->phone}.");
-
-            $userParams = [
+        try {
+            $response = $mpesa->b2c([
                 'Amount' => (int) $withdraw->amount,
                 'PartyB' => $withdraw->phone,
                 'Remarks' => 'Withdrawal '.$withdraw->transaction->transaction_no,
-                'Occasion' => '',
-            ];
-
-            try {
-                $response = $this->mpesa->b2c($userParams);
-            } catch (MpesaApiException $e) {
-                Log::channel('mpesa')->error("B2C request failed for withdrawal {$withdraw->id}: {$e->getMessage()}");
-                $withdraw->status = TransactionStatus::FAILED;
-                $withdraw->failure_reason = $e->getMessage();
-                $withdraw->saveQuietly();
-
-                $failedCount++;
-                $details[] = [
-                    'user' => $withdraw->wallet->user->name,
-                    'phone' => $withdraw->phone,
-                    'amount' => $withdraw->amount,
-                    'status' => 'failed',
-                    'reason' => $e->getMessage(),
-                ];
-
-                $withdraw->wallet->user->notify(
-                    new WithdrawalFailedNotification($withdraw)
-                );
-
-                return;
-            }
-
-            $responseCode = $response['ResponseCode'] ?? null;
-
-            $withdraw->response_code = $responseCode;
-            $withdraw->response_message = $response['ResponseDescription'] ?? null;
-
-            if ($responseCode == '0') {
-                $withdraw->conversation_id = $response['ConversationID'] ?? null;
-                Log::channel('mpesa')->info("B2C submitted for withdrawal {$withdraw->id}. ConversationID: {$withdraw->conversation_id}");
-                $successCount++;
-                $details[] = [
-                    'user' => $withdraw->wallet->user->name,
-                    'phone' => $withdraw->phone,
-                    'amount' => $withdraw->amount,
-                    'status' => 'submitted',
-                    'conversation_id' => $withdraw->conversation_id,
-                ];
-            } else {
-                $withdraw->status = TransactionStatus::FAILED;
-                $withdraw->failure_reason = $withdraw->response_message;
-                Log::channel('mpesa')->error("B2C failed for withdrawal {$withdraw->id}. Code: {$responseCode} — {$withdraw->response_message}");
-                $failedCount++;
-                $details[] = [
-                    'user' => $withdraw->wallet->user->name,
-                    'phone' => $withdraw->phone,
-                    'amount' => $withdraw->amount,
-                    'status' => 'failed',
-                    'reason' => $withdraw->response_message,
-                ];
-
-                $withdraw->wallet->user->notify(
-                    new WithdrawalFailedNotification($withdraw)
-                );
-            }
-
-            $totalAmount += $withdraw->amount;
-            $processedCount++;
-            $withdraw->saveQuietly();
-        });
-
-        // Send summary notification to admins
-        if ($processedCount > 0) {
-            $notification = new WithdrawalsSummaryNotification(
-                processedCount: $processedCount,
-                successCount: $successCount,
-                failedCount: $failedCount,
-                totalAmount: $totalAmount,
-                details: $details
-            );
-
-            AdminNotificationRouter::notifyAdmins($notification);
+                'Occasion' => 'Withdrawal',
+            ]);
+        } catch (MpesaApiException $e) {
+            return $this->failWithRefund($withdraw, $detail, $e->getMessage());
         }
 
-        return self::SUCCESS;
+        $withdraw->update([
+            'response_code' => $response['ResponseCode'] ?? null,
+            'response_message' => $response['ResponseDescription'] ?? null,
+        ]);
+
+        if (($response['ResponseCode'] ?? null) != '0' || empty($response['ConversationID'])) {
+            return $this->failWithRefund($withdraw, $detail, $withdraw->response_message ?? 'M-Pesa rejected the request.');
+        }
+
+        $withdraw->update(['conversation_id' => $response['ConversationID']]);
+        Log::channel('mpesa')->info("B2C submitted for withdrawal {$withdraw->id}. ConversationID: {$withdraw->conversation_id}");
+
+        return $detail + ['status' => 'submitted', 'conversation_id' => $withdraw->conversation_id];
+    }
+
+    /**
+     * @param  array<string, mixed>  $detail
+     * @return array<string, mixed>
+     */
+    private function failWithRefund(Withdraw $withdraw, array $detail, string $reason): array
+    {
+        Log::channel('mpesa')->error("B2C failed for withdrawal {$withdraw->id}: {$reason}");
+
+        if ($withdraw->markFailedAndRefund($reason)) {
+            $withdraw->wallet->user?->notify(new WithdrawalFailedNotification($withdraw));
+        }
+
+        return $detail + ['status' => 'failed', 'reason' => $reason];
     }
 }

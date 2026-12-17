@@ -1,6 +1,12 @@
 <?php
 
 return [
+    /*
+     * Callback Token
+     * Secret path segment every M-Pesa callback URL must carry, e.g. https://host/result/{token}.
+     */
+    'callback_token' => env('MPESA_CALLBACK_TOKEN'),
+
     /* Credentials
      * *************************************************************************************************************
      * The MPESA API Credentials

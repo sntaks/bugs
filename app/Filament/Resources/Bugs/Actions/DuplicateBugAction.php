@@ -59,7 +59,7 @@ class DuplicateBugAction extends Action
             ->modalHeading('Mark Bug as Duplicate')
             ->modalDescription('Are you sure you want to mark this bug as duplicate? This will update its status to Duplicate.')
             ->modalSubmitActionLabel('Yes, Mark as Duplicate')
-            ->visible(fn (?Bug $bug) => $bug && ! $bug->is_paid && in_array($bug->status, [
+            ->visible(fn (?Bug $bug) => $bug && auth()->user()?->isAdmin() && ! $bug->is_paid && in_array($bug->status, [
                 BugStatus::UNDER_REVIEW,
                 BugStatus::CLOSED,
                 BugStatus::REJECTED,

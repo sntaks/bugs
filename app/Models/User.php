@@ -149,6 +149,14 @@ class User extends Authenticatable implements Commenter, FilamentUser, HasAvatar
         return $this->hasRole('Tester') && ! $this->isAdmin();
     }
 
+    /**
+     * Withdrawals are paid to the profile phone, so testers may set it once; changing it needs an admin.
+     */
+    public function canChangeOwnPhone(): bool
+    {
+        return $this->isAdmin() || blank($this->getRawOriginal('phone'));
+    }
+
     public function isLinked(): bool
     {
         return $this->linked_id !== null;

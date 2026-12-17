@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Transactions\Actions;
 use App\Enums\TransactionStatus;
 use App\Enums\TransactionType;
 use App\Models\Withdraw;
+use App\Services\WalletService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\TextInput;
@@ -66,6 +67,7 @@ class WithdrawAction extends Action
                             ->label('Receiver Phone')
                             ->required()
                             ->tel()
+                            ->readOnly(fn (): bool => filled($user->phone))
                             ->regex('/^(07\d{8}|01\d{8}|2547\d{8}|2541\d{8})$/')
                             ->helperText(
                                 'Allowed formats: 07XXXXXXXX, 01XXXXXXXX, 2547XXXXXXXX, 2541XXXXXXXX'
@@ -87,7 +89,7 @@ class WithdrawAction extends Action
                         TextInput::make('amount')
                             ->label('Amount To Withdraw')
                             ->required()
-                            ->numeric()
+                            ->integer()
                             ->minValue(50)
                             ->maxValue(fn () => $wallet?->available_balance ?? 0)
                             ->prefix('KES')
@@ -219,7 +221,7 @@ class WithdrawAction extends Action
                                         ],
                                         'amount' => [
                                             'required',
-                                            'numeric',
+                                            'integer',
                                             'min:50',
                                         ],
                                     ],
@@ -227,7 +229,7 @@ class WithdrawAction extends Action
                                         'phone.required' => 'Please enter a phone number.',
                                         'phone.regex' => 'Please enter a valid Kenyan phone number.',
                                         'amount.required' => 'Please enter an amount to withdraw.',
-                                        'amount.numeric' => 'The withdrawal amount must be a number.',
+                                        'amount.integer' => 'The withdrawal amount must be whole shillings.',
                                         'amount.min' => 'The minimum withdrawal amount is KES 50.',
                                     ]
                                 )->validate();
@@ -278,12 +280,11 @@ class WithdrawAction extends Action
                                              * Always check the balance again
                                              * after acquiring the database lock.
                                              */
-                                            if (
-                                                $lockedWallet->available_balance
-                                                < $amount
-                                            ) {
+                                            $eligibility = app(WalletService::class)->canWithdraw($lockedWallet, $amount);
+
+                                            if (! $eligibility['can_withdraw']) {
                                                 throw ValidationException::withMessages([
-                                                    'amount' => 'You do not have sufficient available balance for this withdrawal.',
+                                                    'amount' => implode(' ', $eligibility['reasons']).'.',
                                                 ]);
                                             }
 

@@ -26,7 +26,7 @@ class SubmittedBugAction extends Action
             ->modalHeading('Mark Bug as Submitted')
             ->modalDescription('Are you sure you want to mark this bug as submitted? This will move it to pending confirmation.')
             ->modalSubmitActionLabel('Yes, Mark as Submitted')
-            ->visible(fn (?Bug $bug) => $bug && ! $bug->is_paid && in_array($bug->status, [BugStatus::UNDER_REVIEW, BugStatus::CLOSED, BugStatus::REJECTED, BugStatus::FIXED, BugStatus::DUPLICATE]))
+            ->visible(fn (?Bug $bug) => $bug && auth()->user()?->isAdmin() && ! $bug->is_paid && in_array($bug->status, [BugStatus::UNDER_REVIEW, BugStatus::CLOSED, BugStatus::REJECTED, BugStatus::FIXED, BugStatus::DUPLICATE]))
             ->action(function (Bug $bug) {
                 $bug->update([
                     'status' => BugStatus::SUBMITTED,

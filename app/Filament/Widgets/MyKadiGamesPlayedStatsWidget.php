@@ -33,10 +33,8 @@ class MyKadiGamesPlayedStatsWidget extends BaseWidget
 
         try {
             $linkedId = auth()->user()?->linked_id;
-            $data = Cache::remember('gms_player_games_stats', 120,
-                function () use ($linkedId, $today) {
-                    return KadiApi::getPlayerStats($linkedId, $today);
-                }
+            $data = $linkedId === null ? [] : Cache::remember("gms_player_games_stats_{$linkedId}_{$today}", 120,
+                fn () => KadiApi::getPlayerStats($linkedId, $today)
             );
         } catch (\Throwable $e) {
             $apiError = true;
@@ -51,7 +49,6 @@ class MyKadiGamesPlayedStatsWidget extends BaseWidget
                 ->warning()
                 ->send();
         }
-
 
         $played = $data ?? [];
 

@@ -22,18 +22,18 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->validateCsrfTokens(except: [
-            '/result',
-            '/timeout',
-            '/b2c/balance/result',
-            '/b2c/balance/timeout',
-            '/c2b/balance/result',
-            '/c2b/balance/timeout',
+            '/result/*',
+            '/timeout/*',
+            '/b2c/balance/result/*',
+            '/b2c/balance/timeout/*',
+            '/c2b/balance/result/*',
+            '/c2b/balance/timeout/*',
         ]);
 
         $middleware->alias([
             'redirect.authenticated' => RedirectIfAuthenticated::class,
             'verified' => EnsureEmailVerified::class,
-            //'redirect.unverified' => RedirectIfUnverified::class,
+            // 'redirect.unverified' => RedirectIfUnverified::class,
         ]);
 
         // Apply redirect.unverified globally to handle Fortify redirects

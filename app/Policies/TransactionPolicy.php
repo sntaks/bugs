@@ -28,7 +28,7 @@ class TransactionPolicy
      */
     public function create(User $user): bool
     {
-        return $user->hasPermissionTo('create_transaction');
+        return $user->isAdmin() && $user->hasPermissionTo('create_transaction');
     }
 
     /**
@@ -36,7 +36,7 @@ class TransactionPolicy
      */
     public function update(User $user, Transaction $transaction): bool
     {
-        return $user->hasPermissionTo('update_transaction');
+        return $user->isAdmin() && $user->hasPermissionTo('update_transaction');
     }
 
     /**
@@ -44,7 +44,7 @@ class TransactionPolicy
      */
     public function delete(User $user, Transaction $transaction): bool
     {
-        return $user->hasPermissionTo('delete_transaction');
+        return $user->isAdmin() && $user->hasPermissionTo('delete_transaction');
     }
 
     /**

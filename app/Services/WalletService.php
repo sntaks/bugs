@@ -9,6 +9,18 @@ use App\Models\Wallet;
 class WalletService
 {
     /**
+     * Withdrawals that count toward the daily and monthly limits: every request not rejected or failed.
+     *
+     * @var array<int, TransactionStatus>
+     */
+    public const COMMITTED_WITHDRAWAL_STATUSES = [
+        TransactionStatus::PENDING_APPROVAL,
+        TransactionStatus::PENDING,
+        TransactionStatus::PROCESSING,
+        TransactionStatus::COMPLETED,
+    ];
+
+    /**
      * Calculate fee based on amount and payout method.
      */
     public function calculateFee(float $amount, ?string $payoutMethod = null): float
@@ -37,13 +49,9 @@ class WalletService
         }
 
         // Testers must reach daily target before withdrawing
-        if ($wallet->user->isTester() && ! $wallet->daily_target_reached) {
-            $reasons[] = 'Daily target of 30 games not reached';
-        }
-
         // Check daily limit
         $dailyWithdrawn = $wallet->withdraws()
-            ->where('status', TransactionStatus::COMPLETED)
+            ->whereIn('status', self::COMMITTED_WITHDRAWAL_STATUSES)
             ->whereDate('created_at', now()->toDateString())
             ->sum('amount');
 
@@ -53,7 +61,7 @@ class WalletService
 
         // Check monthly limit
         $monthlyWithdrawn = $wallet->withdraws()
-            ->where('status', TransactionStatus::COMPLETED)
+            ->whereIn('status', self::COMMITTED_WITHDRAWAL_STATUSES)
             ->whereMonth('created_at', now()->month)
             ->whereYear('created_at', now()->year)
             ->sum('amount');
@@ -96,12 +104,12 @@ class WalletService
             ->count();
 
         $dailyWithdrawn = (float) $wallet->withdraws()
-            ->where('status', TransactionStatus::COMPLETED)
+            ->whereIn('status', self::COMMITTED_WITHDRAWAL_STATUSES)
             ->whereDate('created_at', now()->toDateString())
             ->sum('amount');
 
         $monthlyWithdrawn = (float) $wallet->withdraws()
-            ->where('status', TransactionStatus::COMPLETED)
+            ->whereIn('status', self::COMMITTED_WITHDRAWAL_STATUSES)
             ->whereMonth('created_at', now()->month)
             ->whereYear('created_at', now()->year)
             ->sum('amount');

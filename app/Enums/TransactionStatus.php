@@ -13,6 +13,7 @@ enum TransactionStatus: string implements HasColor, HasIcon, HasLabel
 {
     case PENDING_APPROVAL = 'pending_approval';
     case PENDING = 'pending';
+    case PROCESSING = 'processing';
     case COMPLETED = 'completed';
     case FAILED = 'failed';
 
@@ -21,6 +22,7 @@ enum TransactionStatus: string implements HasColor, HasIcon, HasLabel
         return match ($this) {
             self::PENDING_APPROVAL => 'Pending Approval',
             self::PENDING => 'Pending',
+            self::PROCESSING => 'Processing',
             self::COMPLETED => 'Completed',
             self::FAILED => 'Failed',
         };
@@ -31,6 +33,7 @@ enum TransactionStatus: string implements HasColor, HasIcon, HasLabel
         return match ($this) {
             self::PENDING_APPROVAL => 'warning',
             self::PENDING => 'info',
+            self::PROCESSING => 'primary',
             self::COMPLETED => 'success',
             self::FAILED => 'danger',
         };
@@ -41,6 +44,7 @@ enum TransactionStatus: string implements HasColor, HasIcon, HasLabel
         return match ($this) {
             self::PENDING_APPROVAL => Heroicon::OutlinedClock,
             self::PENDING => Heroicon::OutlinedClock,
+            self::PROCESSING => Heroicon::OutlinedArrowPath,
             self::COMPLETED => Heroicon::OutlinedCheckCircle,
             self::FAILED => Heroicon::OutlinedXCircle,
         };

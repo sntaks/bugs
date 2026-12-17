@@ -26,7 +26,7 @@ class UnderReviewBugAction extends Action
             ->modalHeading('Mark Bug as Under-Review')
             ->modalDescription('Are you sure you want to mark this bug as under-review? This will move it to pending confirmation.')
             ->modalSubmitActionLabel('Yes, Mark Under-Review')
-            ->visible(fn (?Bug $bug) => $bug && ! $bug->is_paid && in_array($bug->status, [BugStatus::SUBMITTED, BugStatus::CLOSED, BugStatus::REJECTED, BugStatus::FIXED, BugStatus::DUPLICATE]))
+            ->visible(fn (?Bug $bug) => $bug && auth()->user()?->isAdmin() && ! $bug->is_paid && in_array($bug->status, [BugStatus::SUBMITTED, BugStatus::CLOSED, BugStatus::REJECTED, BugStatus::FIXED, BugStatus::DUPLICATE]))
             ->action(function (Bug $bug) {
                 $bug->update([
                     'status' => BugStatus::UNDER_REVIEW,

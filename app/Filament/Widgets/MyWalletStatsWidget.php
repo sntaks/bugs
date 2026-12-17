@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Services\PayoutBudgetService;
 use App\Services\WalletService;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -48,7 +49,15 @@ class MyWalletStatsWidget extends BaseWidget
         $stats = $walletService->getStats($wallet);
         $snapshot = $stats['daily_stats_snapshot'];
 
+        $budgetNotice = app(PayoutBudgetService::class)->current()->isExhausted()
+            ? [Stat::make('Earnings Paused', 'Budget reached')
+                ->description('The program budget is used up. New games and bugs are not being credited.')
+                ->descriptionIcon('heroicon-m-pause-circle')
+                ->color('danger')]
+            : [];
+
         return [
+            ...$budgetNotice,
             $this->makeTargetStat(
                 '2 Player Games',
                 $snapshot['games']['2_players'] ?? 0,

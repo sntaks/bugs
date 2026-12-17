@@ -2,11 +2,9 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\TransactionStatus;
-use App\Enums\TransactionType;
-use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Wallet;
+use App\Services\PayoutBudgetService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -23,7 +21,7 @@ class ReconcileDailyEarned extends Command
 
     protected $description = "Verify today's daily_earned against the daily_stats_snapshot and credit any shortfall";
 
-    public function handle(): int
+    public function handle(PayoutBudgetService $budget): int
     {
         $today = now()->timezone('Africa/Nairobi')->toDateString();
         $dryRun = (bool) $this->option('dry-run');
@@ -59,7 +57,7 @@ class ReconcileDailyEarned extends Command
             $totalDifference += $difference;
 
             if (! $dryRun) {
-                $this->credit($wallet, $difference, $today);
+                $this->credit($wallet, $difference, $today, $budget);
             }
         }
 
@@ -110,28 +108,15 @@ class ReconcileDailyEarned extends Command
         return $earnings;
     }
 
-    private function credit(Wallet $wallet, float $difference, string $today): void
+    private function credit(Wallet $wallet, float $difference, string $today, PayoutBudgetService $budget): void
     {
-        DB::transaction(function () use ($wallet, $difference): void {
+        $credited = DB::transaction(function () use ($wallet, $difference, $budget): float {
             $locked = Wallet::query()->where('id', $wallet->id)->lockForUpdate()->firstOrFail();
 
-            Transaction::query()->create([
-                'wallet_id' => $locked->id,
-                'user_id' => $locked->user_id,
-                'type' => TransactionType::PAYOUT,
-                'amount' => $difference,
-                'net_amount' => $difference,
-                'status' => TransactionStatus::COMPLETED,
-                'completed_at' => now(),
-            ]);
-
-            $locked->increment('balance', $difference);
-            $locked->increment('available_balance', $difference);
-            $locked->increment('total_earned', $difference);
-            $locked->increment('daily_earned', $difference);
+            return $budget->credit($locked, $difference, countsTowardDailyEarned: true);
         });
 
-        Log::info("Daily earned reconciliation: wallet {$wallet->id} credited KES {$difference} on {$today}.");
+        Log::info("Daily earned reconciliation: wallet {$wallet->id} credited KES {$credited} of KES {$difference} on {$today}.");
     }
 
     private function label(User $user): string

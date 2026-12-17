@@ -2,15 +2,13 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\TransactionStatus;
-use App\Enums\TransactionType;
 use App\Facades\KadiApi;
-use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Notifications\DailyPayoutsSummaryNotification;
 use App\Notifications\DailyTargetReachedNotification;
 use App\Services\AdminNotificationRouter;
+use App\Services\PayoutBudgetService;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -46,7 +44,7 @@ class ProcessDailyPayouts extends Command
     /**
      * @throws \Throwable
      */
-    public function handle(): int
+    public function handle(PayoutBudgetService $budget): int
     {
         $today = now()->timezone('Africa/Nairobi')->toDateString();
         $this->info("Processing hourly payouts for {$today}...");
@@ -123,38 +121,33 @@ class ProcessDailyPayouts extends Command
                 $jackpotEarnings = config('payouts.features.jackpot_earnings_enabled') ? $jackpotDelta * self::JACKPOT_RATE : 0.0;
                 $totalEarnings = $gamesEarnings + $tournamentEarnings + $jackpotEarnings;
 
-                DB::transaction(function () use ($jackpotEarnings, $tournamentEarnings, $gamesEarnings, $wallet, $tester, $totalEarnings, $totalNewGames, $gamesDelta, $tournamentDelta, $jackpotDelta, $current, $today, &$paid, &$paidDetails, &$totalAmount) {
+                DB::transaction(function () use ($budget, $jackpotEarnings, $tournamentEarnings, $gamesEarnings, $wallet, $tester, $totalEarnings, $totalNewGames, $gamesDelta, $tournamentDelta, $jackpotDelta, $current, $today, &$paid, &$paidDetails, &$totalAmount) {
                     $wallet = Wallet::query()->where('id', $wallet->id)->lockForUpdate()->first();
 
-                    $transaction = Transaction::query()->create([
-                        'wallet_id' => $wallet->id,
-                        'user_id' => $tester->id,
-                        'type' => TransactionType::PAYOUT,
-                        'amount' => $totalEarnings,
-                        'net_amount' => $totalEarnings,
-                        'status' => TransactionStatus::COMPLETED,
-                        'completed_at' => now(),
-                    ]);
+                    $credited = $budget->credit($wallet, $totalEarnings, countsTowardDailyEarned: true);
 
-                    $wallet->increment('balance', $totalEarnings);
-                    $wallet->increment('available_balance', $totalEarnings);
-                    $wallet->increment('total_earned', $totalEarnings);
                     $wallet->increment('daily_games_played', $totalNewGames);
-                    $wallet->increment('daily_earned', $totalEarnings);
                     $wallet->update(['daily_stats_snapshot' => $current]);
 
                     $breakdown = "games: {$gamesDelta['total']} (KES {$gamesEarnings}), tournaments: {$tournamentDelta} (KES {$tournamentEarnings}), jackpots: {$jackpotDelta} (KES {$jackpotEarnings})";
-                    $this->line("Paid tester {$tester->id} ({$tester->name}): KES {$totalEarnings} for {$totalNewGames} new activities ({$breakdown}). Total today: {$wallet->daily_games_played} games.");
-                    Log::info("Hourly payout: tester {$tester->id} credited KES {$totalEarnings} on {$today} — {$breakdown}. Total today: {$wallet->daily_games_played}.");
+
+                    if ($credited <= 0) {
+                        $this->line("Tester {$tester->id} ({$tester->name}): {$totalNewGames} new activities, nothing credited (earned KES {$totalEarnings}; earnings off or budget used up).");
+
+                        return;
+                    }
+
+                    $this->line("Paid tester {$tester->id} ({$tester->name}): KES {$credited} of KES {$totalEarnings} earned for {$totalNewGames} new activities ({$breakdown}). Total today: {$wallet->daily_games_played} games.");
+                    Log::info("Hourly payout: tester {$tester->id} credited KES {$credited} of KES {$totalEarnings} on {$today} — {$breakdown}. Total today: {$wallet->daily_games_played}.");
 
                     $paidDetails[] = [
                         'name' => $tester->name,
                         'email' => $tester->email,
-                        'amount' => $totalEarnings,
+                        'amount' => $credited,
                         'games' => $totalNewGames,
                         'total_games' => $wallet->daily_games_played,
                     ];
-                    $totalAmount += $totalEarnings;
+                    $totalAmount += $credited;
                     $paid++;
                 });
 

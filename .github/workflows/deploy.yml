@@ -96,14 +96,19 @@ jobs:
             echo "Optimizing Laravel..."
 
             /usr/bin/php8.4 artisan optimize:clear
-            /usr/bin/php8.4 artisan config:cache
-            /usr/bin/php8.4 artisan route:cache
-            /usr/bin/php8.4 artisan view:cache
 
             # Run database migrations
             echo "Running database migrations..."
 
             /usr/bin/php8.4 artisan migrate --force
+
+            # Sync role permissions (idempotent: creates missing permissions, re-syncs each role)
+            echo "Syncing roles and permissions..."
+
+            /usr/bin/php8.4 artisan db:seed --class=RoleSeeder --force
+
+            # Rebuild config, route, view, event and Filament caches
+            /usr/bin/php8.4 artisan optimize
 
             # Fix permissions
             echo "Fixing permissions..."
@@ -126,6 +131,13 @@ jobs:
             echo "Disabling maintenance mode..."
 
             /usr/bin/php8.4 artisan up
+
+            # Health check: the app must answer on its health route after going live
+            echo "Checking application health..."
+
+            APP_URL=$(grep -E '^APP_URL=' .env | cut -d= -f2- | tr -d '"')
+            curl -fsS --max-time 20 -o /dev/null "${APP_URL%/}/up"
+            echo "Health check passed."
 
             # Deployment completed successfully.
             # Remove the failure trap so it does not run unnecessarily.

@@ -4,7 +4,6 @@ namespace App\Filament\Actions;
 
 use App\Enums\TransactionStatus;
 use App\Models\Transaction;
-use App\Models\Withdraw;
 use App\Notifications\WithdrawalApprovedNotification;
 use App\Notifications\WithdrawalRejectedNotification;
 use Filament\Actions\Action;
@@ -103,11 +102,10 @@ class ApproveWithdrawalAction extends Action
                             ->placeholder('Enter reason for rejection'),
                     ]),
             ])
-            ->action(function (array $data, $livewire): void {
-                $withdraw = Withdraw::find($data['withdraw_id']);
-                $transaction = Transaction::find($data['transaction_id']);
+            ->action(function (array $data, Transaction $record, $livewire): void {
+                $withdraw = $record->withdraw;
 
-                if (! $withdraw || ! $transaction) {
+                if (! $withdraw) {
                     Notification::make()
                         ->title('Error')
                         ->body('Withdrawal record not found.')
@@ -117,49 +115,38 @@ class ApproveWithdrawalAction extends Action
                     return;
                 }
 
+                $applied = $data['action'] === 'approve'
+                    ? $withdraw->approve(auth()->id())
+                    : $withdraw->reject(auth()->id(), $data['rejection_reason']);
+
+                if (! $applied) {
+                    Notification::make()
+                        ->title('Already Decided')
+                        ->body('This withdrawal was already approved or rejected.')
+                        ->warning()
+                        ->send();
+
+                    $livewire->resetTable();
+
+                    return;
+                }
+
+                $tester = $withdraw->wallet->user;
+
                 if ($data['action'] === 'approve') {
-                    // Approve: set Withdraw to PENDING (triggers M-Pesa queue)
-                    $withdraw->approve(auth()->id());
-
-                    // Lock wallet and finalize withdrawal
-                    $wallet = $transaction->wallet()->lockForUpdate()->first();
-                    $wallet->decrement('balance', $transaction->amount);
-                    $wallet->decrement('pending_balance', $transaction->amount);
-
-                    // Update transaction status to PENDING
-                    $transaction->update([
-                        'status' => TransactionStatus::PENDING,
-                    ]);
-
-                    // Notify tester
-                    $transaction->wallet->user->notify(new WithdrawalApprovedNotification($withdraw));
+                    $tester?->notify(new WithdrawalApprovedNotification($withdraw));
 
                     Notification::make()
                         ->title('Withdrawal Approved')
-                        ->body("KES {$withdraw->amount} withdrawal for {$withdraw->wallet->user->name} has been approved.")
+                        ->body("KES {$withdraw->amount} withdrawal for {$tester?->name} has been approved.")
                         ->success()
                         ->send();
                 } else {
-                    // Reject
-                    $withdraw->reject(auth()->id(), $data['rejection_reason']);
-
-                    // Lock wallet and restore funds
-                    $wallet = $transaction->wallet()->lockForUpdate()->first();
-                    $wallet->increment('available_balance', $transaction->amount);
-                    $wallet->decrement('pending_balance', $transaction->amount);
-
-                    // Mark transaction as failed
-                    $transaction->update([
-                        'status' => TransactionStatus::FAILED,
-                        'cancelled_at' => now(),
-                    ]);
-
-                    // Notify tester
-                    $transaction->wallet->user->notify(new WithdrawalRejectedNotification($withdraw, $data['rejection_reason']));
+                    $tester?->notify(new WithdrawalRejectedNotification($withdraw, $data['rejection_reason']));
 
                     Notification::make()
                         ->title('Withdrawal Rejected')
-                        ->body("KES {$withdraw->amount} withdrawal for {$withdraw->wallet->user->name} has been rejected.")
+                        ->body("KES {$withdraw->amount} withdrawal for {$tester?->name} has been rejected.")
                         ->danger()
                         ->send();
                 }

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users\Schemas;
 
 use App\Enums\UserStatus;
+use App\Facades\KadiApi;
 use App\Models\User;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -11,6 +12,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Str;
+use Throwable;
 
 class UserForm
 {
@@ -30,6 +32,28 @@ class UserForm
         }
 
         return $phone;
+    }
+
+    /**
+     * @return array<int|string, string>
+     */
+    private static function searchKadiAccounts(string $search): array
+    {
+        if (strlen($search) < 4) {
+            return [];
+        }
+
+        try {
+            return collect(KadiApi::get('customers/search', ['q' => $search]))
+                ->mapWithKeys(fn (array $account): array => [
+                    $account['id'] => "{$account['name']} | {$account['account_no']} | {$account['phone_no']}",
+                ])
+                ->all();
+        } catch (Throwable $e) {
+            report($e);
+
+            return [];
+        }
     }
 
     public static function configure(Schema $schema): Schema
@@ -114,6 +138,19 @@ class UserForm
                     })*/
                     ->searchable()
                     ->required(),
+                Select::make('linked_id')
+                    ->label('Kadi Account')
+                    ->helperText('The Kadi player whose games earn this tester payouts. Search by name, account number, phone or email (4+ characters).')
+                    ->prefixIcon('hugeicons-user-search-01')
+                    ->prefixIconColor('primary')
+                    ->native(false)
+                    ->searchable()
+                    ->searchDebounce(500)
+                    ->getSearchResultsUsing(fn (string $search): array => self::searchKadiAccounts($search))
+                    ->getOptionLabelUsing(fn ($value): ?string => $value ? "Kadi customer #{$value}" : null)
+                    ->unique('users', 'linked_id', ignoreRecord: true)
+                    ->validationMessages(['unique' => 'This Kadi account is already linked to another user.'])
+                    ->nullable(),
 
                 Section::make('Password')->schema([
                     TextInput::make('password')

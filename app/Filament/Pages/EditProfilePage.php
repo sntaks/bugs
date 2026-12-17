@@ -168,6 +168,8 @@ class EditProfilePage extends Page implements HasForms
 
                                         TextInput::make('phone')
                                             ->label('Phone Number')
+                                            ->readOnly(fn (): bool => ! auth()->user()->canChangeOwnPhone())
+                                            ->helperText(fn (): ?string => auth()->user()->canChangeOwnPhone() ? null : 'Withdrawals are paid to this number. Contact an admin to change it.')
                                             ->tel()
                                             ->telRegex('/^(?:\+254|254|0)(7\d{8}|1\d{8})$/')
                                             ->unique('users', 'phone', ignoreRecord: true, modifyRuleUsing: fn ($rule) => $rule->ignore(auth()->id()))
@@ -328,7 +330,6 @@ class EditProfilePage extends Page implements HasForms
             $user = auth()->user();
 
             $this->validate([
-                'data.linked_id' => 'nullable|integer',
                 'data.username' => 'required|string|max:255|unique:users,username,'.$user->id,
                 'data.name' => 'required|string|max:255',
                 'data.email' => 'required|email|unique:users,email,'.$user->id,
@@ -341,12 +342,10 @@ class EditProfilePage extends Page implements HasForms
             $data = $this->data;
 
             $user->update([
-                'linked_id' => $data['linked_id'] ?? null,
                 'username' => $data['username'],
                 'name' => $data['name'],
                 'email' => $data['email'],
-                'phone' => $data['phone'],
-                'account_no' => $data['account_no'],
+                'phone' => $user->canChangeOwnPhone() ? $data['phone'] : $user->phone,
                 'notification_preferences' => $data['notification_preferences'] ?? $user->getDefaultPreferences(),
             ]);
 

@@ -98,6 +98,23 @@ class TransactionObserver
     /**
      * Handle the Transaction "updated" event.
      */
+    /**
+     * Stamp completion or cancellation in the same save as the status change. Saving again from
+     * "updated" re-dirties the status (the original is not synced yet) and recurses without end.
+     */
+    public function updating(Transaction $transaction): void
+    {
+        if (! $transaction->isDirty('status')) {
+            return;
+        }
+
+        match ($transaction->status) {
+            TransactionStatus::COMPLETED => $transaction->completed_at ??= now(),
+            TransactionStatus::FAILED => $transaction->cancelled_at ??= now(),
+            default => null,
+        };
+    }
+
     public function updated(Transaction $transaction): void
     {
         if ($transaction->wasChanged('status')) {
@@ -112,11 +129,6 @@ class TransactionObserver
             ]);
 
             // Handle status-specific logic
-            match ($transaction->status) {
-                TransactionStatus::COMPLETED => $transaction->update(['completed_at' => now()]),
-                TransactionStatus::FAILED => $transaction->update(['cancelled_at' => now()]),
-                default => null,
-            };
         }
     }
 

@@ -48,14 +48,14 @@ class RoleSeeder extends Seeder
                 'view_bugs', 'view_bug', 'create_bug', 'update_bug',
                 'view_reviews', 'view_review',
                 'view_comments', 'view_comment', 'create_comment',
-                'view_transactions', 'view_transaction', 'create_transaction', 'update_transaction',
+                'view_transactions', 'view_transaction',
             ],
             'Tester' => [
                 'view_played_games', 'view_played_game',
                 'view_bugs', 'view_bug', 'create_bug', 'update_bug',
                 'view_reviews', 'view_review',
                 'view_comments', 'view_comment', 'create_comment',
-                'view_transactions', 'view_transaction', 'create_transaction', 'update_transaction',
+                'view_transactions', 'view_transaction',
             ],
         ];
 

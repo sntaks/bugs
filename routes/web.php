@@ -6,6 +6,7 @@ use App\Http\Controllers\C2BBalanceResultController;
 use App\Http\Controllers\C2BBalanceTimeoutController;
 use App\Http\Controllers\WithdrawResultController;
 use App\Http\Controllers\WithdrawTimeoutController;
+use App\Http\Middleware\VerifyMpesaCallbackToken;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
@@ -19,12 +20,13 @@ Route::middleware(['auth'])->get('/dashboard', function () {
     return redirect('/console');
 })->name('dashboard');
 
-Route::post('/result', WithdrawResultController::class);
-Route::post('/timeout', WithdrawTimeoutController::class);
-
-Route::post('/b2c/balance/result', B2CBalanceResultController::class);
-Route::post('/b2c/balance/timeout', B2CBalanceTimeoutController::class);
-Route::post('/c2b/balance/result', C2BBalanceResultController::class);
-Route::post('/c2b/balance/timeout', C2BBalanceTimeoutController::class);
+Route::middleware(VerifyMpesaCallbackToken::class)->group(function (): void {
+    Route::post('/result/{token}', WithdrawResultController::class);
+    Route::post('/timeout/{token}', WithdrawTimeoutController::class);
+    Route::post('/b2c/balance/result/{token}', B2CBalanceResultController::class);
+    Route::post('/b2c/balance/timeout/{token}', B2CBalanceTimeoutController::class);
+    Route::post('/c2b/balance/result/{token}', C2BBalanceResultController::class);
+    Route::post('/c2b/balance/timeout/{token}', C2BBalanceTimeoutController::class);
+});
 
 require __DIR__.'/settings.php';

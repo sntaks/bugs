@@ -74,6 +74,16 @@ class BugResource extends Resource
         ];
     }
 
+    /**
+     * Testers and players only ever reach their own bugs; another reporter's bug is not found.
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        return auth()->user()?->isAdmin() ? $query : $query->where('reporter_id', auth()->id());
+    }
+
     public static function getRecordRouteBindingEloquentQuery(): Builder
     {
         return parent::getRecordRouteBindingEloquentQuery()

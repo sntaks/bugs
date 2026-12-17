@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\BugStatus;
 use App\Models\Bug;
 use App\Models\User;
 
@@ -20,7 +21,8 @@ class BugPolicy
      */
     public function view(User $user, Bug $bugs): bool
     {
-        return $user->hasPermissionTo('view_bug');
+        return $user->hasPermissionTo('view_bug')
+            && ($user->isAdmin() || (int) $bugs->reporter_id === $user->id);
     }
 
     /**
@@ -34,9 +36,17 @@ class BugPolicy
     /**
      * Determine whether the user can update the model.
      */
+    /**
+     * Reporters may only edit their own bug while it is still submitted and unpaid; triage belongs to admins.
+     */
     public function update(User $user, Bug $bugs): bool
     {
-        return $user->hasPermissionTo('update_bug');
+        if (! $user->hasPermissionTo('update_bug')) {
+            return false;
+        }
+
+        return $user->isAdmin()
+            || ((int) $bugs->reporter_id === $user->id && $bugs->status === BugStatus::SUBMITTED && ! $bugs->is_paid);
     }
 
     /**
