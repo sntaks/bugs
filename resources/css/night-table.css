@@ -1,0 +1,73 @@
+/*
+ * Night table: a minimal copy of laravel/kadi's design tokens and core components
+ * (kadi resources/css/night-table.css, 2026-12-17). The two repos share no package, so if kadi's
+ * palette or these classes change, update this file to match.
+ *
+ * Gold is the only accent. Shadows are neutral and dark. Motion has a reduced-motion fallback.
+ */
+
+@theme {
+    --color-night: #0e0d0b;
+    --color-felt: #17150f;
+    --color-felt-2: #211e17;
+    --color-felt-3: #2b2720;
+    --color-line: rgb(248 192 56 / 0.13);
+    --color-line-2: rgb(248 192 56 / 0.26);
+    --color-gold: #f8c038;
+    --color-gold-2: #ffd766;
+    --color-gold-dim: #c9a84c;
+    --color-gold-ink: #1e1503;
+    --color-ivory: #f4f1ea;
+    --color-soft: #cfc8b6;
+    --color-ash: #a8a191;
+    --color-hot-soft: #f4b0a6;
+    --color-win-soft: #7fdc9c;
+
+    --font-card: 'Cinzel', Georgia, serif;
+
+    --radius-control: 12px;
+    --radius-tile: 14px;
+    --radius-panel: 20px;
+
+    --shadow-soft: 0 14px 34px rgb(0 0 0 / 0.42);
+    --shadow-lift: 0 18px 40px rgb(0 0 0 / 0.55);
+
+    --ease-table: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer components {
+    .nt-panel {
+        background: var(--color-felt);
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-panel);
+        box-shadow: var(--shadow-soft);
+    }
+
+    .nt-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        height: 44px; padding: 0 20px; border-radius: var(--radius-control);
+        font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer;
+        transition: transform .15s var(--ease-table), filter .15s, background .15s, border-color .15s;
+    }
+    .nt-btn:active { transform: translateY(1px) scale(.98); }
+    .nt-btn:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+    .nt-btn-lg { height: 50px; padding: 0 24px; font-size: 16px; }
+    .nt-btn-gold {
+        background: linear-gradient(180deg, var(--color-gold-2), var(--color-gold));
+        color: var(--color-gold-ink);
+        box-shadow: 0 6px 18px rgb(0 0 0 / .35), inset 0 1px 0 rgb(255 255 255 / .35);
+    }
+    .nt-btn-gold:hover { filter: brightness(1.07); transform: translateY(-1px); }
+    .nt-btn-ghost { background: rgb(255 255 255 / .03); border: 1px solid var(--color-line-2); color: var(--color-ivory); }
+    .nt-btn-ghost:hover { background: rgb(255 255 255 / .07); border-color: var(--color-gold-dim); }
+
+    .nt-pill {
+        display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+        border-radius: 9999px; font-size: 12px; font-weight: 600;
+        background: rgb(248 192 56 / .14); color: var(--color-gold);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nt-btn, .nt-btn:hover, .nt-btn:active { transition: none; transform: none; }
+}

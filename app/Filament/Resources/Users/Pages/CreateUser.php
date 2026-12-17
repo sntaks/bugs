@@ -4,7 +4,6 @@ namespace App\Filament\Resources\Users\Pages;
 
 use App\Filament\Resources\Users\UserResource;
 use App\Models\User;
-// use App\Services\EmailVerificationService;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -13,35 +12,26 @@ class CreateUser extends CreateRecord
 {
     protected static string $resource = UserResource::class;
 
-    private ?string $plainPassword = null;
-
+    /**
+     * New accounts start unverified: the user confirms their email, then gets the welcome email with a set-password link.
+     */
     protected function afterCreate(): void
     {
-        if ($this->plainPassword && $this->record) {
-            // $emailVerificationService = app(EmailVerificationService::class);
-            /** @var User $user */
-            $user = $this->record;
-            // $emailVerificationService->sendWelcomeEmail($user, $this->plainPassword);
-            // $emailVerificationService->sendVerificationEmail($user);
-        }
+        /** @var User $user */
+        $user = $this->record;
+        $user->sendEmailVerificationNotification();
     }
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        // Store the plain password before hashing
-        $this->plainPassword = $data['password'] ?? null;
+        // Without a password from the admin, store an unguessable one; the user sets their own from the welcome email.
+        $data['password'] = Hash::make(filled($data['password'] ?? null) ? $data['password'] : Str::password(32));
+        $data['email_verified_at'] = null;
 
-        // Hash the password if it exists
-        if (isset($data['password'])) {
-            $data['password'] = Hash::make($data['password']);
-        }
-
-        // Generate username from name if not provided
         if (! isset($data['username']) && isset($data['name'])) {
             $data['username'] = Str::slug($data['name']);
         }
 
-        // Generate account number if not provided
         if (! isset($data['account_no'])) {
             do {
                 $accountNo = 'DOB'.str_pad(mt_rand(1, 999999), 6, '0', STR_PAD_LEFT);

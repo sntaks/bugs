@@ -1,19 +1,13 @@
-{{ $appName }}
+{{ $appName }} — Tester Programme
 
 Hi {{ $user->name }},
 
-Thanks for signing up for {{ $appName }}.
-
-To activate your account, confirm your email address by opening this link:
+An admin has created your {{ $appName }} tester account. Confirm this is your email address and we will send you a welcome email with a link to set your password:
 
 {{ $verificationUrl }}
 
-This link expires in 60 minutes. If it expires, you can request a new one
-from the login page.
+This link works for 60 minutes. If it expires, ask your admin to send a new one.
 
----
-You're receiving this email because someone (hopefully you) signed up for
-{{ $appName }} using this address. If that wasn't you, you can safely
-ignore this message.
+You are receiving this because an admin added this address to {{ $appName }}. If that wasn't expected, ignore this email.
 
-© {{ date('Y') }} {{ $appName }}. All rights reserved.
+© {{ date('Y') }} {{ $appName }}

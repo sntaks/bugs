@@ -4,14 +4,18 @@ use App\Http\Controllers\B2CBalanceResultController;
 use App\Http\Controllers\B2CBalanceTimeoutController;
 use App\Http\Controllers\C2BBalanceResultController;
 use App\Http\Controllers\C2BBalanceTimeoutController;
+use App\Http\Controllers\VerifyAccountController;
 use App\Http\Controllers\WithdrawResultController;
 use App\Http\Controllers\WithdrawStatusResultController;
 use App\Http\Controllers\WithdrawStatusTimeoutController;
 use App\Http\Controllers\WithdrawTimeoutController;
 use App\Http\Middleware\VerifyMpesaCallbackToken;
+use App\Models\Category;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'welcome')->name('home');
+Route::get('/', fn () => view('welcome', [
+    'categories' => Category::query()->where('is_active', true)->orderByDesc('base_max_amount')->get(['name', 'description', 'base_min_amount', 'base_max_amount']),
+]))->name('home');
 
 // Redirect authenticated users to admin panel, or verification if unverified
 Route::middleware(['auth'])->get('/dashboard', function () {
@@ -21,6 +25,11 @@ Route::middleware(['auth'])->get('/dashboard', function () {
 
     return redirect('/console');
 })->name('dashboard');
+
+Route::get('/account/verify/{id}/{hash}', VerifyAccountController::class)
+    ->middleware(['signed', 'throttle:6,1'])
+    ->whereNumber('id')
+    ->name('account.verify');
 
 Route::middleware(VerifyMpesaCallbackToken::class)->group(function (): void {
     Route::post('/result/{token}', WithdrawResultController::class);

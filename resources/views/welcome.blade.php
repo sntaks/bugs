@@ -1,94 +1,102 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
     <head>
-        @include('partials.head')
+        @include('partials.head', ['title' => 'Testers', 'alwaysDark' => true])
     </head>
-    <body class="min-h-screen bg-zinc-950 text-white antialiased font-sans">
+    <body class="min-h-screen bg-night font-sans text-ivory antialiased">
+        <header class="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
+            <a href="{{ route('home') }}" class="flex items-center gap-3 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold">
+                <img src="{{ asset('images/kadi-logo.webp') }}" alt="" width="70" height="40" class="h-10 w-auto">
+                <span class="font-card text-lg font-bold tracking-wide text-ivory">{{ __('Kadi Kings Testers') }}</span>
+            </a>
 
-        {{-- Top accent line --}}
-        <div class="h-px w-full bg-linear-to-r from-transparent via-zinc-700 to-transparent"></div>
+            <nav class="flex items-center gap-2">
+                @auth
+                    <a href="{{ route('dashboard') }}" class="nt-btn nt-btn-gold">{{ __('Open console') }}</a>
+                @else
+                    <a href="{{ route('login') }}" class="nt-btn nt-btn-ghost">{{ __('Log in') }}</a>
+                @endauth
+            </nav>
+        </header>
 
-        <div class="flex min-h-screen flex-col">
+        <main>
+            <section class="mx-auto grid max-w-6xl items-center gap-12 px-6 pt-10 pb-20 lg:grid-cols-[1.1fr_1fr] lg:pt-16">
+                <div class="order-2 lg:order-1">
+                    <h1 class="font-card text-4xl leading-tight font-extrabold text-ivory sm:text-5xl">
+                        {{ __('Test Kadi Kings games. Get paid for what you find.') }}
+                    </h1>
+                    <p class="mt-6 max-w-xl text-lg leading-relaxed text-soft">
+                        {{ __('Testers play our games, report the bugs they run into, and earn a reward for every bug an admin accepts. Your earnings go to your wallet and out to M-Pesa.') }}
+                    </p>
 
-            {{-- Navigation --}}
-            @if (Route::has('login'))
-                <header class="flex items-center justify-end px-8 py-5">
-                    <nav class="flex items-center gap-2">
+                    <div class="mt-10 flex flex-wrap items-center gap-4">
                         @auth
-                            <a href="{{ route('dashboard') }}" class="rounded px-4 py-1.5 text-sm font-medium text-zinc-300 ring-1 ring-zinc-700 transition hover:bg-zinc-800 hover:text-white">
-                                Dashboard
-                            </a>
-                            <form method="POST" action="{{ route('logout') }}">
-                                @csrf
-                                <flux:button variant="ghost" type="submit" class="rounded px-4 py-1.5 text-sm font-medium text-zinc-400 transition hover:text-white" data-test="logout-button">
-                                    {{ __('Log out') }}
-                                </flux:button>
-                            </form>
+                            <a href="{{ route('dashboard') }}" class="nt-btn nt-btn-gold nt-btn-lg">{{ __('Open console') }}</a>
                         @else
-                            <a href="{{ route('login') }}" class="rounded px-4 py-1.5 text-sm font-medium text-zinc-400 transition hover:text-white">
-                                Log in
-                            </a>
-                        {{--
-                            @if (Route::has('register'))
-                                <a href="{{ route('register') }}" class="rounded px-4 py-1.5 text-sm font-medium text-zinc-900 bg-white transition hover:bg-zinc-100">
-                                    Get started
-                                </a>
-                            @endif
-                        --}}
+                            <a href="{{ route('login') }}" class="nt-btn nt-btn-gold nt-btn-lg">{{ __('Log in') }}</a>
+                            <p class="max-w-xs text-sm leading-snug text-ash">
+                                {{ __('Accounts are by invitation. Your welcome email has a link to set your password.') }}
+                            </p>
                         @endauth
-                    </nav>
-                </header>
-            @endif
-
-            {{-- Hero --}}
-            <main class="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-
-                {{-- Logo --}}
-                <div class="mb-8 flex size-14 items-center justify-center rounded-xl bg-zinc-900 ring-1 ring-zinc-800">
-                    <x-app-logo-icon class="size-8 fill-current text-white" />
+                    </div>
                 </div>
 
-                {{-- Headline --}}
-                <h1 class="mb-3 text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-                    {{ config('app.name') }}
-                </h1>
+                <div class="order-1 flex justify-center lg:order-2">
+                    <img src="{{ asset('images/kadi-logo.webp') }}" alt="{{ __('Kadi Kings') }}" width="480" height="275" class="w-full max-w-md drop-shadow-[0_18px_40px_rgb(0_0_0/0.55)]">
+                </div>
+            </section>
 
-                {{-- Tagline --}}
-                <p class="mb-10 max-w-sm text-base text-zinc-400 leading-relaxed">
-                    Find vulnerabilities. Report responsibly.<br>Get rewarded.
-                </p>
+            <section class="border-y border-line bg-felt">
+                <div class="mx-auto max-w-6xl px-6 py-16">
+                    <h2 class="font-card text-2xl font-bold text-ivory">{{ __('How testing works') }}</h2>
 
-                {{-- Divider --}}
-                <div class="mb-10 h-px w-16 bg-zinc-800"></div>
+                    <ol class="mt-10 grid gap-10 md:grid-cols-3">
+                        @foreach ([
+                            [__('Play'), __('Play Kadi and the other Kadi Kings games on your tester account, the way real players do.')],
+                            [__('Report'), __('Hit something broken? Submit it with the steps to reproduce it and a screenshot or screen recording.')],
+                            [__('Get paid'), __('When an admin accepts your bug, the reward lands in your wallet. Withdraw it to M-Pesa.')],
+                        ] as $index => [$step, $text])
+                            <li class="flex gap-4">
+                                <span class="font-card flex size-10 shrink-0 items-center justify-center rounded-full border border-line-2 text-lg font-bold text-gold" aria-hidden="true">{{ $index + 1 }}</span>
+                                <div>
+                                    <h3 class="text-lg font-semibold text-ivory">{{ $step }}</h3>
+                                    <p class="mt-2 leading-relaxed text-soft">{{ $text }}</p>
+                                </div>
+                            </li>
+                        @endforeach
+                    </ol>
+                </div>
+            </section>
 
-                {{-- CTAs --}}
-                @guest
-                    <div class="flex flex-col items-center gap-3 sm:flex-row">
-                        {{--
-                         @if (Route::has('register'))
-                            <a href="{{ route('register') }}" class="inline-flex items-center justify-center rounded-md bg-white px-6 py-2.5 text-sm font-medium text-zinc-900 shadow-sm transition hover:bg-zinc-100">
-                                Create an account
-                            </a>
-                        @endif
-                         --}}
-                        <a href="{{ route('login') }}" class="inline-flex items-center justify-center rounded-md px-6 py-2.5 text-sm font-medium text-zinc-400 ring-1 ring-zinc-800 transition hover:bg-zinc-900 hover:text-white">
-                            Log in
-                        </a>
-                    </div>
-                @else
-                    <a href="{{ route('dashboard') }}" class="inline-flex items-center justify-center rounded-md bg-white px-6 py-2.5 text-sm font-medium text-zinc-900 shadow-sm transition hover:bg-zinc-100">
-                        Go to Dashboard
-                    </a>
-                @endguest
+            @if ($categories->isNotEmpty())
+                <section class="mx-auto max-w-6xl px-6 py-20">
+                    <h2 class="font-card text-2xl font-bold text-ivory">{{ __('What a bug is worth') }}</h2>
+                    <p class="mt-3 max-w-2xl leading-relaxed text-soft">
+                        {{ __('The reward depends on the kind of bug and how serious it is. An admin sets the final amount within the range when accepting your report.') }}
+                    </p>
 
-            </main>
+                    <ul class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        @foreach ($categories as $category)
+                            <li class="rounded-tile border border-gold-dim/50 bg-[#0b0a08] p-5 shadow-soft">
+                                <p class="font-card text-2xl font-bold text-gold">
+                                    {{ __('KES :min–:max', ['min' => number_format((float) $category->base_min_amount), 'max' => number_format((float) $category->base_max_amount)]) }}
+                                </p>
+                                <h3 class="mt-3 font-semibold text-ivory">{{ $category->name }}</h3>
+                                @if ($category->description)
+                                    <p class="mt-1 text-sm leading-relaxed text-ash">{{ $category->description }}</p>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
+        </main>
 
-            {{-- Footer --}}
-            <footer class="pb-8 text-center text-xs text-zinc-600">
-                Secure the web &mdash; one bug at a time.
-            </footer>
-
-        </div>
-
+        <footer class="border-t border-line">
+            <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-8 text-sm text-ash">
+                <p>&copy; {{ date('Y') }} {{ __('Kadi Kings') }}</p>
+                <p>{{ __('Questions about your account? Contact your programme admin.') }}</p>
+            </div>
+        </footer>
     </body>
 </html>

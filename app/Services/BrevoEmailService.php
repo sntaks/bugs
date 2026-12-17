@@ -33,7 +33,7 @@ class BrevoEmailService
         );
     }
 
-    public function sendWelcomeEmail(User $user): bool
+    public function sendWelcomeEmail(User $user, string $setPasswordUrl): bool
     {
         return $this->dispatch(
             toEmail: $user->email,
@@ -45,6 +45,8 @@ class BrevoEmailService
                 'user' => $user,
                 'appName' => (string) config('app.name'),
                 'appUrl' => (string) config('app.url'),
+                'loginUrl' => route('login'),
+                'setPasswordUrl' => $setPasswordUrl,
             ],
             type: 'welcome',
         );

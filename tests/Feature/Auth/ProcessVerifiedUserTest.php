@@ -3,6 +3,7 @@
 use App\Jobs\ProcessVerifiedUser;
 use App\Mail\WelcomeEmail;
 use App\Models\User;
+use App\Services\BrevoEmailService;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -25,14 +26,15 @@ beforeEach(function () {
     );
 });
 
-test('HandleEmailVerified listener dispatches ProcessVerifiedUser job', function () {
+test('HandleEmailVerified listener sends the welcome email instead of dispatching ProcessVerifiedUser', function () {
     Queue::fake();
+    $this->mock(BrevoEmailService::class)->shouldReceive('sendWelcomeEmail')->once()->andReturnTrue();
 
     $user = User::factory()->unverified()->create();
 
     event(new Verified($user));
 
-    Queue::assertPushed(ProcessVerifiedUser::class, fn ($job) => $job->user->is($user));
+    Queue::assertNotPushed(ProcessVerifiedUser::class);
 });
 
 test('registration caches the plain password for later use', function () {

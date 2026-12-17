@@ -1,14 +1,17 @@
-{{ config('app.name') }}
+{{ $appName }} — Tester Programme
 
-Hi {{ $user->name }},
+Welcome, {{ $user->name }}.
 
-Welcome to {{ config('app.name') }} — your account is set up and ready to go.
+Your email is confirmed and your tester account is ready.
 
+Login email: {{ $user->email }}
+Log in at: {{ $loginUrl }}
 
-Login & Play Now:
-"{{ $appUrl }}/login"
+Set your password (link works for 60 minutes):
+{{ $setPasswordUrl }}
 
----
-You're receiving this email because you signed up for {{ config('app.name') }}.
+After 60 minutes, use "Forgot password" on the login page.
 
-© {{ date('Y') }} {{ config('app.name') }}. All rights reserved.
+We never send passwords by email. If you didn't expect this, contact your admin.
+
+© {{ date('Y') }} {{ $appName }}

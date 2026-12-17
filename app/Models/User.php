@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\UserStatus;
+use App\Services\BrevoEmailService;
 use App\Traits\Auditable;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Kirschbaum\Commentions\Contracts\Commenter;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -104,6 +106,23 @@ class User extends Authenticatable implements Commenter, FilamentUser, HasAvatar
         }
 
         return false;
+    }
+
+    /**
+     * Admin-created users have no password they know yet, so the link verifies without logging in:
+     * it is signed, expires in 60 minutes and carries a hash of the email it was sent to.
+     */
+    public function sendEmailVerificationNotification(): void
+    {
+        app(BrevoEmailService::class)->sendVerificationEmail($this->email, $this->name, $this->accountVerificationUrl());
+    }
+
+    public function accountVerificationUrl(): string
+    {
+        return URL::temporarySignedRoute('account.verify', now()->addMinutes(60), [
+            'id' => $this->getKey(),
+            'hash' => sha1($this->getEmailForVerification()),
+        ]);
     }
 
     public function wallet(): HasOne
