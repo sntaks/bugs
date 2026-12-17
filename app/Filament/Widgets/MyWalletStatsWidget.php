@@ -17,16 +17,6 @@ class MyWalletStatsWidget extends BaseWidget
 
     protected ?string $heading = 'Bugs Wallet & Transactions Summary';
 
-    private const GAME_TARGETS = [
-        '2_players' => 40,
-        '3_players' => 29,
-        '4_players' => 23,
-    ];
-
-    private const TOURNAMENT_TARGET = 3;
-
-    private const JACKPOT_TARGET = 3;
-
     public static function canView(): bool
     {
         return auth()->user()?->hasAnyRole(['Tester']) ?? false;
@@ -48,6 +38,7 @@ class MyWalletStatsWidget extends BaseWidget
         $walletService = app(WalletService::class);
         $stats = $walletService->getStats($wallet);
         $snapshot = $stats['daily_stats_snapshot'];
+        $targets = config('payouts.targets');
 
         $budgetNotice = app(PayoutBudgetService::class)->current()->isExhausted()
             ? [Stat::make('Earnings Paused', 'Budget reached')
@@ -61,35 +52,35 @@ class MyWalletStatsWidget extends BaseWidget
             $this->makeTargetStat(
                 '2 Player Games',
                 $snapshot['games']['2_players'] ?? 0,
-                self::GAME_TARGETS['2_players'],
+                $targets['2_players'],
                 $stats['daily_2p_games_target_reached'],
                 'heroicon-m-users'
             ),
             $this->makeTargetStat(
                 '3 Player Games',
                 $snapshot['games']['3_players'] ?? 0,
-                self::GAME_TARGETS['3_players'],
+                $targets['3_players'],
                 $stats['daily_3p_games_target_reached'],
                 'heroicon-m-users'
             ),
             $this->makeTargetStat(
                 '4 Player Games',
                 $snapshot['games']['4_players'] ?? 0,
-                self::GAME_TARGETS['4_players'],
+                $targets['4_players'],
                 $stats['daily_4p_games_target_reached'],
                 'heroicon-m-users'
             ),
             $this->makeTargetStat(
                 'Tournaments',
                 $snapshot['tournament']['total'] ?? 0,
-                self::TOURNAMENT_TARGET,
+                $targets['tournament'],
                 $stats['daily_tournament_target_reached'],
                 'heroicon-m-trophy'
             ),
             $this->makeTargetStat(
                 'Jackpots',
                 $snapshot['jackpots']['total'] ?? 0,
-                self::JACKPOT_TARGET,
+                $targets['jackpot'],
                 $stats['daily_jackpot_target_reached'],
                 'heroicon-m-currency-dollar'
             ),

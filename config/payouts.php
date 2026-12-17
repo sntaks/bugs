@@ -3,6 +3,32 @@
 return [
 
     /*
+     * Rates
+     * *************************************************************************************************************
+     * KES credited per Kadi activity. Only Kadi is paid; other games are tracked for stats only.
+     */
+    'rates' => [
+        '2_players' => 1.50,
+        '3_players' => 2.00,
+        '4_players' => 2.50,
+        'tournament' => 2.00,
+        'jackpot' => 2.00,
+    ],
+
+    /*
+     * Daily Targets
+     * *************************************************************************************************************
+     * Kadi activities a tester must reach in a day for each target flag.
+     */
+    'targets' => [
+        '2_players' => 40,
+        '3_players' => 29,
+        '4_players' => 23,
+        'tournament' => 3,
+        'jackpot' => 3,
+    ],
+
+    /*
      * Feature Toggles
      * *************************************************************************************************************
      * Each toggle independently controls one part of ProcessDailyPayouts.

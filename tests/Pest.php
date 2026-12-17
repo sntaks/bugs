@@ -54,3 +54,22 @@ function something()
 {
     // ..
 }
+
+/**
+ * A KadiApi played-by-game response: Kadi's breakdown plus any other games' entries.
+ *
+ * @param  array<string, mixed>  $kadiBreakdown
+ * @param  list<array<string, mixed>>  $otherGames
+ * @return array<string, mixed>
+ */
+function playedByGameResponse(array $kadiBreakdown, array $otherGames = []): array
+{
+    $kadi = [
+        'code' => 'kadi', 'name' => 'Kadi', 'status' => 'active',
+        'rounds' => $kadiBreakdown['total'] ?? (($kadiBreakdown['games']['total'] ?? 0) + ($kadiBreakdown['tournament']['total'] ?? 0) + ($kadiBreakdown['jackpots']['total'] ?? 0)),
+        'stake' => 0, 'payout' => null, 'products' => [], 'breakdown' => $kadiBreakdown,
+    ];
+    $games = [$kadi, ...$otherGames];
+
+    return ['total_rounds' => array_sum(array_column($games, 'rounds')), 'games' => $games];
+}

@@ -1,6 +1,5 @@
 <?php
 
-use App\Console\Commands\ProcessDailyPayouts;
 use App\Enums\TransactionType;
 use App\Models\Transaction;
 use App\Models\User;
@@ -47,7 +46,7 @@ test('dry run reports the shortfall without changing the wallet', function () {
 test('running credits the shortfall to the wallet and records a payout transaction', function () {
     // 10 two-player games and 2 tournaments expected; only the tournaments (4.00) were paid.
     $tester = testerWithSnapshot(snapshotOf(twoPlayers: 10, tournaments: 2), dailyEarned: 4.00);
-    $shortfall = 10 * ProcessDailyPayouts::GAME_RATES['2_players'];
+    $shortfall = 10 * config('payouts.rates.2_players');
 
     $this->artisan('payouts:reconcile-daily')->assertSuccessful();
 

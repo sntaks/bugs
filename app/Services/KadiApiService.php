@@ -5,7 +5,6 @@ namespace App\Services;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Sleep;
@@ -56,6 +55,15 @@ class KadiApiService
         }
 
         RateLimiter::hit(self::RATE_LIMITER_KEY, 60);
+    }
+
+    /**
+     * Whether a request can go out now without waiting, leaving $reserve slots for background jobs.
+     * Web requests check this so a page never sleeps on the outbound rate limit.
+     */
+    public function hasCapacity(int $reserve = 0): bool
+    {
+        return RateLimiter::remaining(self::RATE_LIMITER_KEY, self::MAX_REQUESTS_PER_MINUTE) > $reserve;
     }
 
     /**
@@ -117,21 +125,20 @@ class KadiApiService
     }
 
     /**
-     * Get player statistics for a given date, cached for 1 hour.
+     * One player's rounds, stake and payout per KadiApi game for a day, fetched fresh (no cache).
+     * Kadi's entry carries the 2/3/4-player, tournament and jackpot breakdown under "breakdown".
+     *
+     * @return array{total_rounds: int, games: list<array{code: string, name: string, status: string, rounds: int, stake: float, payout: float|null, products: list<array<string, mixed>>, breakdown?: array<string, mixed>}>}
      *
      * @throws RequestException|ConnectionException
      */
-    public function getPlayerStats(int $linkedId, string $date): array
+    public function getPlayerGameStats(int $linkedId, string $date): array
     {
-        $cacheKey = "kadiapi_stats_{$linkedId}_{$date}";
-
-        return Cache::remember($cacheKey, now()->addHour(), function () use ($linkedId, $date) {
-            return $this->post('stats/customers/played', [
-                'customer_id' => $linkedId,
-                'start_date' => $date.' 00:00:00',
-                'end_date' => $date.' 23:59:59',
-            ], idempotencyKey: "stats-{$linkedId}-{$date}");
-        });
+        return $this->post('stats/customers/played-by-game', [
+            'customer_id' => $linkedId,
+            'start_date' => $date,
+            'end_date' => $date,
+        ]);
     }
 
     /**

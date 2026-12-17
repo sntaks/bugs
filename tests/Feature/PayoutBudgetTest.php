@@ -34,11 +34,11 @@ function fakeThreePlayerGames(int $count): void
 {
     Http::preventStrayRequests();
     Http::fake([
-        '*/stats/customers/played' => Http::response(['data' => [
+        '*/stats/customers/played-by-game' => Http::response(['data' => playedByGameResponse([
             'games' => ['total' => $count, '2_players' => 0, '3_players' => $count, '4_players' => 0],
             'tournament' => ['total' => 0],
             'jackpots' => ['total' => 0],
-        ]], 200),
+        ])], 200),
     ]);
 }
 

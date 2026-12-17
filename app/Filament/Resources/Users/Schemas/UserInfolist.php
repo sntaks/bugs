@@ -3,9 +3,8 @@
 namespace App\Filament\Resources\Users\Schemas;
 
 use App\Enums\BugStatus;
-use App\Facades\KadiApi;
 use App\Models\User;
-use Filament\Infolists\Components\IconEntry;
+use App\Support\PlayerGameStats;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
@@ -77,7 +76,7 @@ class UserInfolist
                                 ->placeholder('—'),
                         ])->columns(3)->columnSpanFull(),
 
-                    Section::make('Kadi Play Statistics')
+                    Section::make('Games Played Today')
                         ->icon('hugeicons-game-controller-03')
                         ->schema(function (User $record) {
                             if (! $record->isLinked()) {
@@ -90,30 +89,25 @@ class UserInfolist
                             }
 
                             try {
-                                $stats = KadiApi::getPlayerStats($record->linked_id, today()->toDateString());
+                                $games = PlayerGameStats::today($record->linked_id);
 
-                                return [
-                                    TextEntry::make('kadi_total')
-                                        ->label('Total')
-                                        ->icon('hugeicons-chart-02')
-                                        ->iconColor('primary')
-                                        ->state($stats['total'] ?? 0),
-                                    TextEntry::make('kadi_games')
-                                        ->label('Games')
-                                        ->icon('hugeicons-game-controller-03')
-                                        ->iconColor('info')
-                                        ->state($stats['games'] ?? 0),
-                                    TextEntry::make('kadi_tournament')
-                                        ->label('Tournament')
-                                        ->icon('heroicon-o-trophy')
-                                        ->iconColor('warning')
-                                        ->state($stats['tournament'] ?? 0),
-                                    TextEntry::make('kadi_jackpots')
-                                        ->label('Jackpots')
-                                        ->icon('hugeicons-stack-star')
-                                        ->iconColor('success')
-                                        ->state($stats['jackpots'] ?? 0),
-                                ];
+                                if ($games === null) {
+                                    return [
+                                        TextEntry::make('games_busy')
+                                            ->hiddenLabel()
+                                            ->state('The games server is busy. Reload in a few minutes.')
+                                            ->columnSpanFull(),
+                                    ];
+                                }
+
+                                return collect($games)
+                                    ->map(fn (array $game): TextEntry => TextEntry::make("game_{$game['code']}")
+                                        ->label($game['name'])
+                                        ->icon($game['code'] === 'kadi' ? 'hugeicons-game-controller-03' : 'heroicon-o-play-circle')
+                                        ->iconColor($game['rounds'] > 0 ? 'success' : 'gray')
+                                        ->state(number_format((int) $game['rounds']).' rounds today')
+                                        ->helperText(PlayerGameStats::detail($game)))
+                                    ->all();
                             } catch (RequestException|ConnectionException $e) {
                                 return [
                                     ViewEntry::make('kadi_error')

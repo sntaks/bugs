@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 // Usage:
 // - php artisan payouts:reconcile-daily --dry-run — lists wallets whose daily_earned is lower than what today's daily_stats_snapshot should have paid, with the difference
 // - php artisan payouts:reconcile-daily — credits each shortfall (balance, available_balance, total_earned, daily_earned) and records a PAYOUT transaction
-// - Expected earnings use the current payouts.features toggles and the ProcessDailyPayouts rates
+// - Expected earnings use the current payouts.features toggles and the payouts.rates config
 // - Wallets that were overpaid (daily_earned above expected) are reported but never debited
 class ReconcileDailyEarned extends Command
 {
@@ -91,18 +91,20 @@ class ReconcileDailyEarned extends Command
     {
         $earnings = 0.0;
 
-        foreach (ProcessDailyPayouts::GAME_RATES as $key => $rate) {
+        $rates = config('payouts.rates');
+
+        foreach (['2_players', '3_players', '4_players'] as $key) {
             if (config("payouts.features.game_earnings.{$key}", true)) {
-                $earnings += ($snapshot['games'][$key] ?? 0) * $rate;
+                $earnings += ($snapshot['games'][$key] ?? 0) * $rates[$key];
             }
         }
 
         if (config('payouts.features.tournament_earnings_enabled')) {
-            $earnings += ($snapshot['tournament']['total'] ?? 0) * ProcessDailyPayouts::TOURNAMENT_RATE;
+            $earnings += ($snapshot['tournament']['total'] ?? 0) * $rates['tournament'];
         }
 
         if (config('payouts.features.jackpot_earnings_enabled')) {
-            $earnings += ($snapshot['jackpots']['total'] ?? 0) * ProcessDailyPayouts::JACKPOT_RATE;
+            $earnings += ($snapshot['jackpots']['total'] ?? 0) * $rates['jackpot'];
         }
 
         return $earnings;

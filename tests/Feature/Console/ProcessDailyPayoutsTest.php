@@ -1,7 +1,9 @@
 <?php
 
+use App\Models\TesterGameStat;
 use App\Models\User;
 use App\Notifications\DailyTargetReachedNotification;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 
@@ -9,7 +11,15 @@ function fakeKadiStats(array $current): void
 {
     Http::preventStrayRequests();
     Http::fake([
-        '*/stats/customers/played' => Http::response(['data' => $current], 200),
+        '*/stats/customers/played-by-game' => Http::response(['data' => playedByGameResponse($current)], 200),
+    ]);
+}
+
+function fakeKadiStatsWithGames(array $kadi, array $otherGames): void
+{
+    Http::preventStrayRequests();
+    Http::fake([
+        '*/stats/customers/played-by-game' => Http::response(['data' => playedByGameResponse($kadi, $otherGames)], 200),
     ]);
 }
 
@@ -173,4 +183,47 @@ test('zero balance reset toggle left disabled leaves balance untouched at midnig
 
     expect((float) $wallet->balance)->toBe(500.0)
         ->and((float) $wallet->available_balance)->toBe(500.0);
+});
+
+test('every game the tester played is recorded for the day, but only kadi is paid', function () {
+    $tester = testerWithWallet();
+    fakeKadiStatsWithGames(
+        ['games' => ['total' => 2, '2_players' => 0, '3_players' => 2, '4_players' => 0], 'tournament' => ['total' => 0], 'jackpots' => ['total' => 0]],
+        [['code' => 'slots', 'name' => 'Slots', 'status' => 'active', 'rounds' => 120, 'stake' => 600, 'payout' => 450, 'products' => []]],
+    );
+
+    $this->artisan('payouts:process-daily')->assertSuccessful();
+
+    $stats = TesterGameStat::query()->where('user_id', $tester->id)->get()->keyBy('game_code');
+    expect($stats['slots']->rounds)->toBe(120)
+        ->and($stats['slots']->stake)->toBe('600.00')
+        ->and($stats['kadi']->rounds)->toBe(2)
+        ->and($stats['slots']->date->toDateString())->toBe(now('Africa/Nairobi')->toDateString())
+        ->and((float) $tester->wallet->fresh()->daily_earned)->toBe(4.00);
+});
+
+test('kadi games played after the last run of a day are paid on the first run of the next day', function () {
+    $this->travelTo(Carbon::parse('2026-12-18 00:00:30', 'Africa/Nairobi'));
+    $tester = testerWithWallet([
+        'last_daily_reset_at' => Carbon::parse('2026-12-17 00:00:10', 'Africa/Nairobi'),
+        'daily_games_played' => 5,
+        'daily_stats_snapshot' => ['games' => ['total' => 5, '2_players' => 0, '3_players' => 5, '4_players' => 0], 'tournament' => ['total' => 0], 'jackpots' => ['total' => 0]],
+    ]);
+
+    Http::preventStrayRequests();
+    Http::fake(fn ($request) => Http::response(['data' => playedByGameResponse(
+        $request['start_date'] === '2026-12-17'
+            ? ['games' => ['total' => 8, '2_players' => 0, '3_players' => 8, '4_players' => 0], 'tournament' => ['total' => 0], 'jackpots' => ['total' => 0]]
+            : ['games' => ['total' => 1, '2_players' => 1, '3_players' => 0, '4_players' => 0], 'tournament' => ['total' => 0], 'jackpots' => ['total' => 0]]
+    )], 200));
+
+    $this->artisan('payouts:process-daily')->assertSuccessful();
+
+    $wallet = $tester->wallet->fresh();
+    // 3 late games on the 17th at KES 2.00, then 1 two-player game on the 18th at KES 1.50.
+    expect((float) $wallet->total_earned)->toBe(7.50)
+        ->and((float) $wallet->daily_earned)->toBe(1.50)
+        ->and($wallet->daily_games_played)->toBe(1)
+        ->and($wallet->last_daily_reset_at->toDateString())->toBe('2026-12-18')
+        ->and(TesterGameStat::query()->where('user_id', $tester->id)->where('date', '2026-12-17')->value('rounds'))->toBe(8);
 });

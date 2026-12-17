@@ -3,12 +3,14 @@
 namespace App\Console\Commands;
 
 use App\Facades\KadiApi;
+use App\Models\TesterGameStat;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Notifications\DailyPayoutsSummaryNotification;
 use App\Notifications\DailyTargetReachedNotification;
 use App\Services\AdminNotificationRouter;
 use App\Services\PayoutBudgetService;
+use App\Support\PlayerGameStats;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -19,27 +21,25 @@ class ProcessDailyPayouts extends Command
 {
     protected $signature = 'payouts:process-daily';
 
-    protected $description = 'Hourly payout processing — credits testers for games played and manages daily target resets';
+    protected $description = 'Hourly payout processing — records per-game stats, credits testers for Kadi games played and manages daily target resets';
 
-    public const GAME_RATES = [
-        '2_players' => 1.50,
-        '3_players' => 2.00,
-        '4_players' => 2.50,
+    private const TARGET_LABELS = [
+        'daily_2p_games_target_reached' => '2 Player Games',
+        'daily_3p_games_target_reached' => '3 Player Games',
+        'daily_4p_games_target_reached' => '4 Player Games',
+        'daily_tournament_target_reached' => 'Tournaments',
+        'daily_jackpot_target_reached' => 'Jackpots',
     ];
 
-    private const GAME_TARGETS = [
-        '2_players' => 40,
-        '3_players' => 29,
-        '4_players' => 23,
-    ];
+    private int $paid = 0;
 
-    public const TOURNAMENT_RATE = 2.00;
+    private float $totalAmount = 0;
 
-    private const TOURNAMENT_TARGET = 3;
+    /** @var list<array{name: string, email: string, amount: float, games: int, total_games: int}> */
+    private array $paidDetails = [];
 
-    public const JACKPOT_RATE = 2.00;
-
-    private const JACKPOT_TARGET = 3;
+    /** @var list<array{name: string, email: string, targets: list<string>}> */
+    private array $targetsReached = [];
 
     /**
      * @throws \Throwable
@@ -55,13 +55,9 @@ class ProcessDailyPayouts extends Command
             ->with('wallet')
             ->get();
 
-        $paid = 0;
         $skipped = 0;
         $errors = 0;
         $reset = 0;
-        $paidDetails = [];
-        $totalAmount = 0;
-        $targetsReached = [];
 
         foreach ($testers as $tester) {
             if (! $tester->wallet) {
@@ -73,149 +69,21 @@ class ProcessDailyPayouts extends Command
 
             try {
                 $wallet = $tester->wallet;
+                $lastResetDate = $wallet->last_daily_reset_at?->copy()->timezone('Africa/Nairobi')->toDateString();
 
-                // Step 1: Midnight reset — if last reset was not today, reset daily stats
-                if ($wallet->last_daily_reset_at === null || $wallet->last_daily_reset_at->toDateString() !== $today) {
-                    if (config('payouts.features.zero_balance_reset_enabled')) {
-                        $anyTargetMet = $wallet->daily_target_reached
-                            || $wallet->daily_2p_games_target_reached
-                            || $wallet->daily_3p_games_target_reached
-                            || $wallet->daily_4p_games_target_reached
-                            || $wallet->daily_tournament_target_reached
-                            || $wallet->daily_jackpot_target_reached;
-
-                        if (! $anyTargetMet && $wallet->daily_games_played > 0) {
-                            $wallet->resetDailyBalance();
-                            $this->line("Reset balance for tester {$tester->id} ({$tester->name}) — no targets met yesterday.");
-                            Log::info("Daily reset: tester {$tester->id} balance zeroed — no daily targets reached.");
-                        }
+                if ($lastResetDate !== $today) {
+                    // Pay what was played after the last run of the previous day before its snapshot is cleared.
+                    if ($lastResetDate !== null && $wallet->daily_stats_snapshot !== null) {
+                        $this->settle($tester, $wallet, $lastResetDate, $budget, checkTargets: false);
+                        $wallet->refresh();
                     }
 
+                    $this->applyZeroBalanceReset($tester, $wallet);
                     $wallet->resetDailyStats();
                     $reset++;
                 }
 
-                // Step 2: Fetch today's stats from KadiApi
-                $stats = KadiApi::getPlayerStats($tester->linked_id, $today);
-                $current = $stats['data'] ?? $stats;
-
-                // Step 3: Calculate deltas from previous snapshot
-                $previous = $wallet->daily_stats_snapshot ?? $this->emptyStats();
-
-                $gamesDelta = $this->calculateDelta($previous['games'] ?? [], $current['games'] ?? [], self::GAME_RATES, config('payouts.features.game_earnings'));
-                $tournamentDelta = max(0, ($current['tournament']['total'] ?? 0) - ($previous['tournament']['total'] ?? 0));
-                $jackpotDelta = max(0, ($current['jackpots']['total'] ?? 0) - ($previous['jackpots']['total'] ?? 0));
-
-                $totalNewGames = $gamesDelta['total'] + $tournamentDelta + $jackpotDelta;
-
-                if ($totalNewGames <= 0) {
-                    // Still update snapshot even if no new games
-                    $wallet->update(['daily_stats_snapshot' => $current]);
-
-                    continue;
-                }
-
-                // Step 4: Calculate earnings
-                $gamesEarnings = $gamesDelta['earnings'];
-                $tournamentEarnings = config('payouts.features.tournament_earnings_enabled') ? $tournamentDelta * self::TOURNAMENT_RATE : 0.0;
-                $jackpotEarnings = config('payouts.features.jackpot_earnings_enabled') ? $jackpotDelta * self::JACKPOT_RATE : 0.0;
-                $totalEarnings = $gamesEarnings + $tournamentEarnings + $jackpotEarnings;
-
-                DB::transaction(function () use ($budget, $jackpotEarnings, $tournamentEarnings, $gamesEarnings, $wallet, $tester, $totalEarnings, $totalNewGames, $gamesDelta, $tournamentDelta, $jackpotDelta, $current, $today, &$paid, &$paidDetails, &$totalAmount) {
-                    $wallet = Wallet::query()->where('id', $wallet->id)->lockForUpdate()->first();
-
-                    $credited = $budget->credit($wallet, $totalEarnings, countsTowardDailyEarned: true);
-
-                    $wallet->increment('daily_games_played', $totalNewGames);
-                    $wallet->update(['daily_stats_snapshot' => $current]);
-
-                    $breakdown = "games: {$gamesDelta['total']} (KES {$gamesEarnings}), tournaments: {$tournamentDelta} (KES {$tournamentEarnings}), jackpots: {$jackpotDelta} (KES {$jackpotEarnings})";
-
-                    if ($credited <= 0) {
-                        $this->line("Tester {$tester->id} ({$tester->name}): {$totalNewGames} new activities, nothing credited (earned KES {$totalEarnings}; earnings off or budget used up).");
-
-                        return;
-                    }
-
-                    $this->line("Paid tester {$tester->id} ({$tester->name}): KES {$credited} of KES {$totalEarnings} earned for {$totalNewGames} new activities ({$breakdown}). Total today: {$wallet->daily_games_played} games.");
-                    Log::info("Hourly payout: tester {$tester->id} credited KES {$credited} of KES {$totalEarnings} on {$today} — {$breakdown}. Total today: {$wallet->daily_games_played}.");
-
-                    $paidDetails[] = [
-                        'name' => $tester->name,
-                        'email' => $tester->email,
-                        'amount' => $credited,
-                        'games' => $totalNewGames,
-                        'total_games' => $wallet->daily_games_played,
-                    ];
-                    $totalAmount += $credited;
-                    $paid++;
-                });
-
-                // Step 5: Check if daily target just reached
-                $wallet->refresh();
-                $gamesTotal = $current['games']['total'] ?? 0;
-                $tournamentTotal = $current['tournament']['total'] ?? 0;
-                $jackpotTotal = $current['jackpots']['total'] ?? 0;
-
-                $targetTracking = config('payouts.features.target_tracking');
-
-                $games2pMet = $targetTracking['2_players'] && ($current['games']['2_players'] ?? 0) >= self::GAME_TARGETS['2_players'];
-                $games3pMet = $targetTracking['3_players'] && ($current['games']['3_players'] ?? 0) >= self::GAME_TARGETS['3_players'];
-                $games4pMet = $targetTracking['4_players'] && ($current['games']['4_players'] ?? 0) >= self::GAME_TARGETS['4_players'];
-                $tournamentMet = $targetTracking['tournament'] && $tournamentTotal >= self::TOURNAMENT_TARGET;
-                $jackpotMet = $targetTracking['jackpot'] && $jackpotTotal >= self::JACKPOT_TARGET;
-
-                $updates = [];
-
-                if ($games2pMet && ! $wallet->daily_2p_games_target_reached) {
-                    $updates['daily_2p_games_target_reached'] = true;
-                }
-                if ($games3pMet && ! $wallet->daily_3p_games_target_reached) {
-                    $updates['daily_3p_games_target_reached'] = true;
-                }
-                if ($games4pMet && ! $wallet->daily_4p_games_target_reached) {
-                    $updates['daily_4p_games_target_reached'] = true;
-                }
-                if ($tournamentMet && ! $wallet->daily_tournament_target_reached) {
-                    $updates['daily_tournament_target_reached'] = true;
-                }
-                if ($jackpotMet && ! $wallet->daily_jackpot_target_reached) {
-                    $updates['daily_jackpot_target_reached'] = true;
-                }
-
-                $anyNewlyMet = count($updates) > 0;
-
-                if ($anyNewlyMet && ! $wallet->daily_target_reached) {
-                    $updates['daily_target_reached'] = true;
-                }
-
-                if ($anyNewlyMet) {
-                    $wallet->update($updates);
-                    $this->line("Tester {$tester->id} ({$tester->name}) reached daily target! Withdrawals unlocked.");
-                    Log::info("Daily target reached: tester {$tester->id} — 2p: {$games2pMet}, 3p: {$games3pMet}, 4p: {$games4pMet}, tournament: {$tournamentMet}, jackpot: {$jackpotMet}.");
-
-                    $targetLabels = collect(array_keys($updates))
-                        ->filter(fn ($key) => $key !== 'daily_target_reached')
-                        ->map(fn ($key) => match ($key) {
-                            'daily_2p_games_target_reached' => '2 Player Games',
-                            'daily_3p_games_target_reached' => '3 Player Games',
-                            'daily_4p_games_target_reached' => '4 Player Games',
-                            'daily_tournament_target_reached' => 'Tournaments',
-                            'daily_jackpot_target_reached' => 'Jackpots',
-                            default => $key,
-                        })
-                        ->values()
-                        ->all();
-
-                    $targetsReached[] = [
-                        'name' => $tester->name,
-                        'email' => $tester->email,
-                        'targets' => $targetLabels,
-                    ];
-
-                    $tester->notify(new DailyTargetReachedNotification($wallet, array_keys($updates)));
-                }
-
+                $this->settle($tester, $wallet, $today, $budget, checkTargets: true);
             } catch (RequestException|ConnectionException $e) {
                 $this->error("Failed to fetch stats for tester {$tester->id} ({$tester->name}): {$e->getMessage()}");
                 Log::error("Hourly payout: failed to fetch stats for tester {$tester->id} on {$today} — {$e->getMessage()}");
@@ -223,24 +91,154 @@ class ProcessDailyPayouts extends Command
             }
         }
 
-        $this->info("Done. Paid: {$paid}, Skipped: {$skipped}, Resets: {$reset}, Errors: {$errors}, Targets reached: ".count($targetsReached).'.');
+        $this->info("Done. Paid: {$this->paid}, Skipped: {$skipped}, Resets: {$reset}, Errors: {$errors}, Targets reached: ".count($this->targetsReached).'.');
 
-        if (count($targetsReached) > 0) {
-            $notification = new DailyPayoutsSummaryNotification(
+        if (count($this->targetsReached) > 0) {
+            AdminNotificationRouter::notifyAdmins(new DailyPayoutsSummaryNotification(
                 date: $today,
                 totalTesters: $testers->count(),
-                paidCount: $paid,
+                paidCount: $this->paid,
                 skippedCount: $skipped,
                 errorCount: $errors,
-                totalAmount: $totalAmount,
-                paidDetails: $paidDetails,
-                targetsReached: $targetsReached,
-            );
-
-            AdminNotificationRouter::notifyAdmins($notification);
+                totalAmount: $this->totalAmount,
+                paidDetails: $this->paidDetails,
+                targetsReached: $this->targetsReached,
+            ));
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Fetch one day's per-game stats, record them, and credit the Kadi activity played since the wallet's snapshot.
+     *
+     * @throws RequestException|ConnectionException
+     */
+    private function settle(User $tester, Wallet $wallet, string $date, PayoutBudgetService $budget, bool $checkTargets): void
+    {
+        $stats = KadiApi::getPlayerGameStats($tester->linked_id, $date);
+        $games = $stats['games'] ?? [];
+        TesterGameStat::record($tester, $date, $games);
+        PlayerGameStats::remember($tester->linked_id, $date, $games);
+
+        $current = collect($games)->firstWhere('code', 'kadi')['breakdown'] ?? $this->emptyStats();
+        $previous = $wallet->daily_stats_snapshot ?? $this->emptyStats();
+
+        $rates = config('payouts.rates');
+        $features = config('payouts.features');
+
+        $gamesDelta = $this->calculateDelta($previous['games'] ?? [], $current['games'] ?? [], $rates, $features['game_earnings']);
+        $tournamentDelta = max(0, ($current['tournament']['total'] ?? 0) - ($previous['tournament']['total'] ?? 0));
+        $jackpotDelta = max(0, ($current['jackpots']['total'] ?? 0) - ($previous['jackpots']['total'] ?? 0));
+        $totalNewGames = $gamesDelta['total'] + $tournamentDelta + $jackpotDelta;
+
+        if ($totalNewGames <= 0) {
+            $wallet->update(['daily_stats_snapshot' => $current]);
+        } else {
+            $gamesEarnings = $gamesDelta['earnings'];
+            $tournamentEarnings = $features['tournament_earnings_enabled'] ? $tournamentDelta * $rates['tournament'] : 0.0;
+            $jackpotEarnings = $features['jackpot_earnings_enabled'] ? $jackpotDelta * $rates['jackpot'] : 0.0;
+            $totalEarnings = $gamesEarnings + $tournamentEarnings + $jackpotEarnings;
+            $breakdown = "games: {$gamesDelta['total']} (KES {$gamesEarnings}), tournaments: {$tournamentDelta} (KES {$tournamentEarnings}), jackpots: {$jackpotDelta} (KES {$jackpotEarnings})";
+
+            DB::transaction(function () use ($budget, $wallet, $tester, $totalEarnings, $totalNewGames, $current, $date, $breakdown): void {
+                $locked = Wallet::query()->where('id', $wallet->id)->lockForUpdate()->first();
+
+                $credited = $budget->credit($locked, $totalEarnings, countsTowardDailyEarned: true);
+
+                $locked->increment('daily_games_played', $totalNewGames);
+                $locked->update(['daily_stats_snapshot' => $current]);
+
+                if ($credited <= 0) {
+                    $this->line("Tester {$tester->id} ({$tester->name}): {$totalNewGames} new activities on {$date}, nothing credited (earned KES {$totalEarnings}; earnings off or budget used up).");
+
+                    return;
+                }
+
+                $this->line("Paid tester {$tester->id} ({$tester->name}): KES {$credited} of KES {$totalEarnings} earned for {$totalNewGames} new activities on {$date} ({$breakdown}). Total that day: {$locked->daily_games_played} games.");
+                Log::info("Hourly payout: tester {$tester->id} credited KES {$credited} of KES {$totalEarnings} on {$date} — {$breakdown}. Total that day: {$locked->daily_games_played}.");
+
+                $this->paidDetails[] = [
+                    'name' => $tester->name,
+                    'email' => $tester->email,
+                    'amount' => $credited,
+                    'games' => $totalNewGames,
+                    'total_games' => $locked->daily_games_played,
+                ];
+                $this->totalAmount += $credited;
+                $this->paid++;
+            });
+        }
+
+        if ($checkTargets) {
+            $this->updateTargets($tester, $wallet->refresh(), $current);
+        }
+    }
+
+    /**
+     * Flip each daily target flag the first time today's Kadi totals reach it, and tell the tester.
+     *
+     * @param  array<string, mixed>  $current
+     */
+    private function updateTargets(User $tester, Wallet $wallet, array $current): void
+    {
+        $targets = config('payouts.targets');
+        $tracking = config('payouts.features.target_tracking');
+
+        $met = [
+            'daily_2p_games_target_reached' => $tracking['2_players'] && ($current['games']['2_players'] ?? 0) >= $targets['2_players'],
+            'daily_3p_games_target_reached' => $tracking['3_players'] && ($current['games']['3_players'] ?? 0) >= $targets['3_players'],
+            'daily_4p_games_target_reached' => $tracking['4_players'] && ($current['games']['4_players'] ?? 0) >= $targets['4_players'],
+            'daily_tournament_target_reached' => $tracking['tournament'] && ($current['tournament']['total'] ?? 0) >= $targets['tournament'],
+            'daily_jackpot_target_reached' => $tracking['jackpot'] && ($current['jackpots']['total'] ?? 0) >= $targets['jackpot'],
+        ];
+
+        $updates = [];
+        foreach ($met as $flag => $isMet) {
+            if ($isMet && ! $wallet->{$flag}) {
+                $updates[$flag] = true;
+            }
+        }
+
+        if ($updates === []) {
+            return;
+        }
+
+        if (! $wallet->daily_target_reached) {
+            $updates['daily_target_reached'] = true;
+        }
+
+        $wallet->update($updates);
+        $this->line("Tester {$tester->id} ({$tester->name}) reached daily target! Withdrawals unlocked.");
+        Log::info("Daily target reached: tester {$tester->id} — ".implode(', ', array_keys($updates)).'.');
+
+        $this->targetsReached[] = [
+            'name' => $tester->name,
+            'email' => $tester->email,
+            'targets' => array_values(array_intersect_key(self::TARGET_LABELS, $updates)),
+        ];
+
+        $tester->notify(new DailyTargetReachedNotification($wallet, array_keys($updates)));
+    }
+
+    private function applyZeroBalanceReset(User $tester, Wallet $wallet): void
+    {
+        if (! config('payouts.features.zero_balance_reset_enabled')) {
+            return;
+        }
+
+        $anyTargetMet = $wallet->daily_target_reached
+            || $wallet->daily_2p_games_target_reached
+            || $wallet->daily_3p_games_target_reached
+            || $wallet->daily_4p_games_target_reached
+            || $wallet->daily_tournament_target_reached
+            || $wallet->daily_jackpot_target_reached;
+
+        if (! $anyTargetMet && $wallet->daily_games_played > 0) {
+            $wallet->resetDailyBalance();
+            $this->line("Reset balance for tester {$tester->id} ({$tester->name}) — no targets met yesterday.");
+            Log::info("Daily reset: tester {$tester->id} balance zeroed — no daily targets reached.");
+        }
     }
 
     /**
@@ -253,14 +251,12 @@ class ProcessDailyPayouts extends Command
         $total = 0;
         $earnings = 0.0;
 
-        foreach ($rates as $key => $rate) {
-            $prev = $previous[$key] ?? 0;
-            $curr = $current[$key] ?? 0;
-            $delta = max(0, $curr - $prev);
+        foreach (['2_players', '3_players', '4_players'] as $key) {
+            $delta = max(0, ($current[$key] ?? 0) - ($previous[$key] ?? 0));
             $total += $delta;
 
             if ($earningsEnabled[$key] ?? true) {
-                $earnings += $delta * $rate;
+                $earnings += $delta * $rates[$key];
             }
         }
 

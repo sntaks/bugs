@@ -16,7 +16,7 @@ class AccountResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-user-group';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Kadi Players';
+    protected static string|UnitEnum|null $navigationGroup = 'Players';
 
     protected static ?string $navigationLabel = 'Customers';
 
