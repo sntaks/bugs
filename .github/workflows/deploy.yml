@@ -86,7 +86,7 @@ jobs:
             # Build frontend assets
             echo "Installing NPM dependencies..."
 
-            npm install
+            npm ci
 
             echo "Building frontend assets..."
 
