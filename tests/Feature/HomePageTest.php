@@ -1,20 +1,13 @@
 <?php
 
-use App\Models\Category;
-use Database\Seeders\CategorySeeder;
-
-test('the home page lists the live reward range for each active bug category', function () {
-    $this->seed(CategorySeeder::class);
-    Category::query()->where('name', 'UI/UX')->update(['is_active' => false]);
-
+test('the home page shows the kadi logo and a log in button for guests', function () {
     $this->get('/')
         ->assertOk()
-        ->assertSee('Test Kadi Kings games. Get paid for what you find.')
-        ->assertSee('Critical Security')
-        ->assertSee('KES 500–5,000')
-        ->assertDontSee('UI/UX');
+        ->assertSee('images/kadi-logo.webp', false)
+        ->assertSee('Tester Programme')
+        ->assertSee(route('login'), false);
 });
 
 test('the login page renders in the kadi theme', function () {
-    $this->get('/login')->assertOk()->assertSee('Kadi Kings Testers')->assertSee('images/kadi-logo.webp', false);
+    $this->get('/login')->assertOk()->assertSee('Tester Programme')->assertSee('images/kadi-logo.webp', false);
 });

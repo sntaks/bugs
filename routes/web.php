@@ -10,12 +10,9 @@ use App\Http\Controllers\WithdrawStatusResultController;
 use App\Http\Controllers\WithdrawStatusTimeoutController;
 use App\Http\Controllers\WithdrawTimeoutController;
 use App\Http\Middleware\VerifyMpesaCallbackToken;
-use App\Models\Category;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', fn () => view('welcome', [
-    'categories' => Category::query()->where('is_active', true)->orderByDesc('base_max_amount')->get(['name', 'description', 'base_min_amount', 'base_max_amount']),
-]))->name('home');
+Route::view('/', 'welcome')->name('home');
 
 // Redirect authenticated users to admin panel, or verification if unverified
 Route::middleware(['auth'])->get('/dashboard', function () {
