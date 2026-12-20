@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Wallets\Tables;
 
 use App\Enums\WalletStatus;
+use App\Filament\Resources\Wallets\Actions\CreditRewardAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -88,6 +89,7 @@ class WalletsTable
                 TrashedFilter::make(),
             ])
             ->recordActions([
+                CreditRewardAction::make()->iconButton()->tooltip('Credit Reward'),
                 EditAction::make()->iconButton()->icon('hugeicons-wallet-add-01')->color('warning')->tooltip('Edit Wallet'),
             ])
             ->toolbarActions([

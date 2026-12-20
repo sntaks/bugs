@@ -29,7 +29,7 @@ class PayoutBudgetService
      *
      * @return float The amount actually credited (0 when the budget is used up).
      */
-    public function credit(Wallet $lockedWallet, float $amount, ?int $bugId = null, bool $countsTowardDailyEarned = false): float
+    public function credit(Wallet $lockedWallet, float $amount, ?int $bugId = null, bool $countsTowardDailyEarned = false, ?string $description = null): float
     {
         if (DB::transactionLevel() === 0) {
             throw new LogicException('Payout credits must run inside a database transaction.');
@@ -64,6 +64,7 @@ class PayoutBudgetService
             'net_amount' => $credited,
             'status' => TransactionStatus::COMPLETED,
             'completed_at' => now(),
+            'description' => $description,
         ]);
 
         $lockedWallet->increment('balance', $credited);
