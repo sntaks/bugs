@@ -4,7 +4,6 @@ namespace App\Filament\Resources\Transactions\Pages;
 
 use App\Filament\Resources\Transactions\Actions\WithdrawAction;
 use App\Filament\Resources\Transactions\TransactionResource;
-use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 
@@ -16,11 +15,6 @@ class ListTransactions extends ListRecords
     {
         return [
             WithdrawAction::make('withdraw_action'),
-            CreateAction::make()
-                ->icon('hugeicons-plus-sign-circle')
-                ->label('New Transaction')
-                ->color('teal')
-                ->visible(fn () => auth()->user()->isAdmin()),
         ];
     }
 

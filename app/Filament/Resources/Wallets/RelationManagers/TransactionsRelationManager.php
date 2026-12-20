@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\Wallets\RelationManagers;
 
 use App\Filament\Resources\Transactions\TransactionResource;
-use Filament\Actions\CreateAction;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Table;
 
@@ -15,9 +14,6 @@ class TransactionsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
-        return $table
-            ->headerActions([
-                CreateAction::make(),
-            ]);
+        return $table;
     }
 }
