@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Facades\KadiApi;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\TextInput;
@@ -15,12 +16,15 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Exceptions\Halt;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 class EditProfilePage extends Page implements HasForms
 {
@@ -150,10 +154,12 @@ class EditProfilePage extends Page implements HasForms
                                             ->label('Full Name')
                                             ->prefixIcon(Heroicon::OutlinedUser)
                                             ->prefixIconColor('primary')
-                                            ->required(),
+                                            ->required()
+                                            ->maxLength(255),
 
                                         TextInput::make('email')
                                             ->label('Email Address')
+                                            ->helperText('To change this, also enter your current password in the Security tab.')
                                             ->email()
                                             ->autocomplete(false)
                                             ->unique('users', 'email', ignoreRecord: true, modifyRuleUsing: fn ($rule) => $rule->ignore(auth()->id()))
@@ -202,8 +208,10 @@ class EditProfilePage extends Page implements HasForms
                                             ->prefixIconColor('primary')
                                             ->password()
                                             ->revealable()
-                                            ->requiredWith('password')
-                                            ->currentPassword(),
+                                            ->helperText('Needed to change your password or email address.')
+                                            ->required(fn (Get $get): bool => filled($get('password')) || $get('email') !== auth()->user()->email)
+                                            ->currentPassword()
+                                            ->dehydrated(false),
 
                                         TextInput::make('password')
                                             ->label('New Password')
@@ -211,16 +219,10 @@ class EditProfilePage extends Page implements HasForms
                                             ->prefixIconColor('primary')
                                             ->password()
                                             ->revealable()
-                                            ->requiredWith('current_password')
                                             ->dehydrated(fn ($state) => filled($state))
-                                            ->rules([
-                                                'confirmed',
-                                                'regex:/^(?=.*[A-Z])(?=.*[\W_]).{8,}$/',
-                                            ])
+                                            ->rules(['confirmed', Password::default()])
                                             ->validationMessages([
-                                                'regex' => 'Password must be at least 8 characters, contain one uppercase letter, and one special character.',
                                                 'confirmed' => 'Password confirmation does not match.',
-                                                'required' => 'Password is required.',
                                             ]),
 
                                         TextInput::make('password_confirmation')
@@ -326,59 +328,29 @@ class EditProfilePage extends Page implements HasForms
 
     public function save(): void
     {
+        $attemptsKey = 'profile-current-password:'.auth()->id();
+        $isConfirmingPassword = filled($this->data['current_password'] ?? null);
+
         try {
-            $user = auth()->user();
-
-            $this->validate([
-                'data.username' => 'required|string|max:255|unique:users,username,'.$user->id,
-                'data.name' => 'required|string|max:255',
-                'data.email' => 'required|email|unique:users,email,'.$user->id,
-                'data.phone' => ['required', 'string', 'regex:/^(?:\+254|254|0)(7\d{8}|1\d{8})$/', 'unique:users,phone,'.$user->id],
-                'data.profile_photo' => 'nullable|array',
-                'data.profile_photo.*' => 'nullable|file|mimes:jpeg,jpg,png,gif|max:10240',
-                'data.notification_preferences' => 'nullable|array',
-            ]);
-
-            $data = $this->data;
-
-            $user->update([
-                'username' => $data['username'],
-                'name' => $data['name'],
-                'email' => $data['email'],
-                'phone' => $user->canChangeOwnPhone() ? $data['phone'] : $user->phone,
-                'notification_preferences' => $data['notification_preferences'] ?? $user->getDefaultPreferences(),
-            ]);
-
-            if (! empty($data['password'])) {
-                $user->update(['password' => Hash::make($data['password'])]);
+            if ($isConfirmingPassword && RateLimiter::tooManyAttempts($attemptsKey, 5)) {
+                throw ValidationException::withMessages([
+                    'data.current_password' => 'Too many attempts. Try again in '.RateLimiter::availableIn($attemptsKey).' seconds.',
+                ]);
             }
 
-            if (isset($data['profile_photo']) && is_array($data['profile_photo'])) {
-                $user->clearMediaCollection('avatars');
-
-                foreach ($data['profile_photo'] as $tempFileData) {
-                    if (isset($tempFileData['Livewire\\Features\\SupportFileUploads\\TemporaryUploadedFile'])) {
-                        $tempPath = $tempFileData['Livewire\\Features\\SupportFileUploads\\TemporaryUploadedFile'];
-
-                        if (file_exists($tempPath)) {
-                            $user->addMedia($tempPath)->toMediaCollection('avatars');
-                        }
-                    }
-                }
-            }
+            $this->form->getState(afterValidate: fn (array $state) => $this->updateUser($state));
 
             Notification::make()
                 ->success()
                 ->title('Profile updated')
                 ->body('Your profile has been successfully updated.')
                 ->send();
+        } catch (ValidationException $exception) {
+            if ($isConfirmingPassword && array_key_exists('data.current_password', $exception->errors())) {
+                RateLimiter::hit($attemptsKey);
+            }
 
-            $this->form->fill([
-                ...$data,
-                'current_password' => null,
-                'password' => null,
-                'password_confirmation' => null,
-            ]);
+            throw $exception;
         } catch (Halt $exception) {
             return;
         } catch (\Exception $e) {
@@ -394,6 +366,34 @@ class EditProfilePage extends Page implements HasForms
                 ->title('Error')
                 ->body('There was an error updating your profile. Please try again.')
                 ->send();
+        } finally {
+            $this->data['current_password'] = null;
+            $this->data['password'] = null;
+            $this->data['password_confirmation'] = null;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    private function updateUser(array $state): void
+    {
+        $user = auth()->user();
+
+        $user->update([
+            'username' => $state['username'],
+            'name' => $state['name'],
+            'email' => $state['email'],
+            'phone' => $user->canChangeOwnPhone() ? $state['phone'] : $user->phone,
+            'notification_preferences' => array_replace_recursive(
+                $user->notification_preferences ?? $user->getDefaultPreferences(),
+                $state['notification_preferences'] ?? [],
+            ),
+            ...(filled($state['password'] ?? null) ? ['password' => $state['password']] : []),
+        ]);
+
+        if ($user->wasChanged('password')) {
+            session()->put('password_hash_'.Filament::getAuthGuard(), $user->getAuthPassword());
         }
     }
 
