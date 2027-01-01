@@ -39,6 +39,8 @@ class ViewAccount extends Page
 
     public function mount(int|string $record): void
     {
+        static::authorizeResourceAccess();
+
         $this->customerId = (int) $record;
         $this->loadApiData();
     }

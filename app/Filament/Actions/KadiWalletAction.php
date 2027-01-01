@@ -29,6 +29,7 @@ class KadiWalletAction extends Action
             ->iconButton()
             ->icon(Heroicon::OutlinedWallet)
             ->visible(fn (array $record): bool => ($record['wallet_id'] ?? 0) > 0)
+            ->authorize(fn (): bool => auth()->user()?->isAdmin() ?? false)
             ->slideOver()
             ->modalWidth('md')
             ->fillForm(function (array $record): array {

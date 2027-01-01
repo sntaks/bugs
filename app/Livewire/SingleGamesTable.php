@@ -9,9 +9,11 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
 use Illuminate\Contracts\View\View;
+use Livewire\Attributes\Locked;
 
 class SingleGamesTable extends BaseWidget
 {
+    #[Locked]
     public int $customerId;
 
     public ?string $search = null;
@@ -25,6 +27,11 @@ class SingleGamesTable extends BaseWidget
     public int $perPage = 10;
 
     protected int|string|array $columnSpan = 'full';
+
+    public static function canView(): bool
+    {
+        return auth()->user()?->isAdmin() ?? false;
+    }
 
     public function mount(int $customerId): void
     {

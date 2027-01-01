@@ -60,6 +60,21 @@ class BugPolicy
     /**
      * Determine whether the user can restore the model.
      */
+    public function deleteAny(User $user): bool
+    {
+        return $user->hasPermissionTo('delete_bug');
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return $user->isAdmin();
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return false;
+    }
+
     public function restore(User $user, Bug $bugs): bool
     {
         return false;

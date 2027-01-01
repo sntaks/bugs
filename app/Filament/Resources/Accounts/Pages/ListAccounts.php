@@ -76,6 +76,7 @@ class ListAccounts extends Page implements HasTable
                     ->url(fn (array $record): ?string => isset($record['id']) ? AccountResource::getUrl('view', ['record' => $record['id']]) : null),
 
                 Action::make('editWallet')
+                    ->authorize(fn (): bool => auth()->user()?->isAdmin() ?? false)
                     ->tooltip('Edit Wallet')
                     ->iconButton()
                     ->icon(Heroicon::OutlinedWallet)
@@ -106,6 +107,7 @@ class ListAccounts extends Page implements HasTable
                     }),
 
                 Action::make('hide')
+                    ->authorize(fn (): bool => auth()->user()?->isAdmin() ?? false)
                     ->tooltip('Hide Profile')
                     ->iconButton()
                     ->icon(Heroicon::OutlinedEyeSlash)
@@ -123,6 +125,7 @@ class ListAccounts extends Page implements HasTable
                     }),
 
                 Action::make('unhide')
+                    ->authorize(fn (): bool => auth()->user()?->isAdmin() ?? false)
                     ->tooltip('Unhide Profile')
                     ->iconButton()
                     ->icon(Heroicon::OutlinedEye)

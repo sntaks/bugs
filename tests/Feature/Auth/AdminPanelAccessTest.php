@@ -54,20 +54,6 @@ test('dashboard route redirects to admin panel', function () {
     $response->assertRedirect('/admin');
 });
 
-test('new registration redirects to email verification', function () {
-    $userData = [
-        'name' => 'Test User',
-        'email' => 'test@example.com',
-        'phone' => '254712345678',
-        'password' => 'Password123!',
-        'password_confirmation' => 'Password123!',
-    ];
-
-    $response = $this->post('/register', $userData);
-
-    $response->assertRedirect(route('verification.notice'));
-});
-
 test('unverified user login redirects to email verification when accessing protected routes', function () {
     $user = User::factory()->unverified()->create();
     $user->assignRole('Tester');

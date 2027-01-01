@@ -208,6 +208,11 @@ class AccountsList extends Page implements HasTable
         });
     }
 
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->isAdmin() ?? false;
+    }
+
     public static function shouldRegisterNavigation(): bool
     {
         // return auth()->user()->isAdmin();
