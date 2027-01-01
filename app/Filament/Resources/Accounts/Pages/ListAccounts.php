@@ -161,6 +161,7 @@ class ListAccounts extends Page implements HasTable
 
             return collect($records)
                 ->filter(fn ($item): bool => is_array($item) && isset($item['id']))
+                ->map(fn (array $item): array => [...$item, '__key' => (string) $item['id']])
                 ->values()
                 ->all();
         } catch (\Throwable) {

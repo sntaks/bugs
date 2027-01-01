@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\BugStatus;
+use App\Filament\Resources\Bugs\Pages\EditBug;
 use App\Models\Bug;
 use App\Models\User;
 use Database\Seeders\CategorySeeder;
@@ -8,6 +9,7 @@ use Database\Seeders\SeveritySeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\FileCannotBeAdded;
 
 function attachmentBug(): Bug
@@ -57,4 +59,27 @@ test('phone screen recordings in mov format are accepted', function () {
     $media = $bug->addMedia(UploadedFile::fake()->createWithContent('recording.mov', $quickTime))->toMediaCollection('attachments');
 
     expect($media->mime_type)->toBe('video/quicktime');
+});
+
+test('editing a bug keeps its attachments and can add another', function () {
+    Storage::fake('local');
+    $bug = attachmentBug();
+    $bug->reporter->assignRole('Tester');
+    $bug->addMedia(UploadedFile::fake()->image('proof.png'))->toMediaCollection('attachments');
+    $this->actingAs($bug->reporter->fresh());
+
+    Livewire::test(EditBug::class, ['record' => $bug->getRouteKey()])
+        ->fillForm(['title' => 'Renamed'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($bug->fresh()->title)->toBe('Renamed')
+        ->and($bug->fresh()->getMedia('attachments')->pluck('name')->all())->toBe(['proof']);
+
+    Livewire::test(EditBug::class, ['record' => $bug->getRouteKey()])
+        ->set('data.bug_attachment.new', UploadedFile::fake()->image('second.png'))
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($bug->fresh()->getMedia('attachments'))->toHaveCount(2);
 });

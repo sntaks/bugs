@@ -45,7 +45,9 @@ class AccountsList extends Page implements HasTable
                 $sortColumn = $this->getTableSortColumn() ?? 'name';
                 $sortDirection = $this->getTableSortDirection() ?? 'asc';
 
-                $accounts = self::fetchAccounts();
+                $accounts = self::fetchAccounts()
+                    ->filter(fn (array $account): bool => isset($account['id']))
+                    ->map(fn (array $account): array => [...$account, '__key' => (string) $account['id']]);
 
                 if ($search) {
                     $term = strtolower($search);

@@ -10,7 +10,6 @@ use App\Services\GeminiService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\MarkdownEditor;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
@@ -220,7 +219,6 @@ class BugForm
                     ->compact(),
                 Section::make('Upload Attachment')->schema([
                     BugAttachmentUpload::make()
-                        ->afterStateHydrated(fn (SpatieMediaLibraryFileUpload $component) => $component->state([]))
                         ->columnSpanFull(),
                 ])->columnSpanFull(),
                 Section::make('Bug Reports')->schema([
